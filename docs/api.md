@@ -162,6 +162,13 @@ Not yet implemented: per-organization retrieval configuration (`/retrieval/confi
 
 Conversations are private to their author; administrators cannot read them.
 
+### 2.7 Administration [P8]
+
+| Method and path | Purpose |
+|---|---|
+| `GET /orgs/{o}/dashboard?days=` | admin: metrics, each with the SQL that produced it |
+| `GET /orgs/{o}/audit-events/export` | admin: CSV (≤10,000 rows, formula-safe); the export is itself audited as `audit.exported` |
+
 ## 3. Answer response shape (Phase 6)
 
 ```json

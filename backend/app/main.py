@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.access import router as access
+from app.admin import router as admin
 from app.answering import router as answering
 from app.answering.generator import Generator, build_generator
 from app.auth.dependencies import Provisioner
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(retrieval.router)
     api.include_router(evaluation.router)
     api.include_router(answering.router)
+    api.include_router(admin.router)
     api.include_router(ingestion.internal_router)
     if settings.auth_mode is AuthMode.DEV and settings.env in (
         Environment.DEVELOPMENT,
