@@ -111,6 +111,10 @@ class Settings(BaseSettings):
     invitations_per_org_per_hour: int = Field(default=50, ge=1, le=10_000)
     max_organizations_per_user: int = Field(default=20, ge=1, le=1_000)
 
+    # Documents (Phase 3). Downloads use signed URLs of at most five minutes (AZ-19).
+    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=500 * 1024 * 1024)
+    download_url_ttl_seconds: int = Field(default=300, ge=1, le=300)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

@@ -19,11 +19,14 @@ from app.db.models import AuditDecision
 
 _INSERT = text("""
     INSERT INTO nexus.audit_events
-      (org_id, actor_user_id, action, target_type, target_id, decision, request_id, metadata)
+      (org_id, actor_user_id, action, target_type, target_id, decision, via_elevation,
+       request_id, metadata)
     VALUES
       (:org_id, :actor_user_id, :action, :target_type, :target_id,
-       CAST(:decision AS nexus.audit_decision), :request_id, CAST(:metadata AS jsonb))
+       CAST(:decision AS nexus.audit_decision), :via_elevation, :request_id,
+       CAST(:metadata AS jsonb))
 """)
+
 
 _ALLOWED_VALUE_TYPES = (str, int, float, bool, type(None))
 
@@ -53,6 +56,7 @@ async def record(
     target_id: UUID | None = None,
     metadata: Mapping[str, Any] | None = None,
     decision: AuditDecision = AuditDecision.NOT_APPLICABLE,
+    via_elevation: bool = False,
 ) -> None:
     # Plain SQL, no RETURNING: RLS lets the application write events it may not read
     # back (events outside the selected organization), and the identity column is
@@ -67,6 +71,7 @@ async def record(
             "target_type": target_type,
             "target_id": target_id,
             "decision": decision.value,
+            "via_elevation": via_elevation,
             "request_id": current_request_id(),
             "metadata": json.dumps(_clean(metadata or {})),
         },
