@@ -52,7 +52,7 @@ test("evidence-only answer, abstention, hostile document and search on the real 
 
   // Scenario 2: nothing relevant gives the fixed abstention (a new conversation, so the
   // short question does not borrow terms from the previous one).
-  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
   await page.getByLabel("Your question").fill("zebra unicorn quantum");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByTestId("abstained").first()).toContainText("couldn't find anything", { timeout: 30_000 });
