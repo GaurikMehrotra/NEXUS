@@ -230,3 +230,82 @@ async def test_measure_qdrant_memory(world: World, dimensions: int) -> None:
         )
     finally:
         await client.delete_collection(name)
+
+
+@pytest.mark.parametrize(("docs", "chunks_per_doc"), [(100, 10), (1000, 10), (1000, 1), (10000, 1)])
+async def test_measure_retrieval(
+    world: World, superuser_engine: AsyncEngine, docs: int, chunks_per_doc: int
+) -> None:
+    """BM25 latency and authorized-set cost on synthetic postings (inserted directly)."""
+    from app.db.session import scoped_transaction
+    from app.retrieval.bm25 import bm25_search
+
+    owner = await world.actor("bench-ret-owner")
+    org_id = await owner.create_org()
+    col = (await collection(owner, org_id))["id"]
+    member = await world.actor("bench-ret-member")
+    await member.join(owner, org_id, "member")
+    docs_sql = """
+    WITH d AS (
+      INSERT INTO nexus.documents (id, org_id, collection_id, owner_user_id, title, classification)
+      SELECT gen_random_uuid(), :o, :c, :u, 'doc ' || g, 'internal' FROM generate_series(1, :n) g
+      RETURNING id
+    )
+    INSERT INTO nexus.document_versions (id, org_id, document_id, version_no, storage_key,
+      original_filename, detected_format, detected_mime, size_bytes, sha256, processing_status,
+      uploaded_by)
+    SELECT gen_random_uuid(), :o, d.id, 1, 'k/' || d.id, 'f.md', 'markdown', 'text/markdown', 1,
+           decode(md5(random()::text) || md5(random()::text), 'hex'), 'partially_processed', :u
+    FROM d
+    """
+    point_sql = """
+    UPDATE nexus.documents x SET current_version_id = v.id
+    FROM nexus.document_versions v WHERE v.document_id = x.id AND x.org_id = :o
+    """
+    chunks_sql = """
+    INSERT INTO nexus.chunks (id, org_id, document_id, version_id, ordinal, kind, text,
+      char_start, char_end, token_count, content_hash)
+    SELECT gen_random_uuid(), :o, v.document_id, v.id, g, 'passage', 'synthetic', 0, 9, 40,
+           decode(md5(random()::text), 'hex')
+    FROM nexus.document_versions v, generate_series(0, :m - 1) g WHERE v.org_id = :o
+    """
+    terms_sql = """
+    INSERT INTO nexus.chunk_terms (org_id, chunk_id, version_id, term, tf)
+    SELECT :o, c.id, c.version_id, 't' || x.t, 1 + (random() * 3)::int
+    FROM nexus.chunks c
+    CROSS JOIN LATERAL (SELECT DISTINCT floor(power(random(), 3) * 3000)::int AS t
+                        FROM generate_series(1, 25) WHERE c.id IS NOT NULL) x
+    WHERE c.org_id = :o
+    """
+    args = {"o": org_id, "c": col, "u": owner.user_id}
+    await as_superuser(superuser_engine, docs_sql, n=docs, **args)
+    await as_superuser(superuser_engine, point_sql, o=org_id)
+    await as_superuser(superuser_engine, chunks_sql, o=org_id, m=chunks_per_doc)
+    await as_superuser(superuser_engine, terms_sql, o=org_id)
+    await as_superuser(superuser_engine, "ANALYZE nexus.chunk_terms")
+    sessions = world.app.state.resources.sessions
+    timings, auth = [], []
+    for i in range(30):
+        query = f"t{i % 7} t{(i * 13) % 300} t{(i * 31) % 2500}"
+        async with scoped_transaction(sessions, user_id=member.user_id, org_id=org_id) as session:
+            t0 = time.perf_counter()
+            result = await bm25_search(
+                session, org_id=org_id, user_id=member.user_id, query=query, limit=50
+            )
+            assert result.stats["n_docs"] == docs * chunks_per_doc
+            timings.append((time.perf_counter() - t0) * 1000)
+        async with scoped_transaction(sessions, user_id=member.user_id, org_id=org_id) as session:
+            from sqlalchemy import text as sql_text
+
+            t0 = time.perf_counter()
+            await session.execute(
+                sql_text("SELECT count(*) FROM nexus.authorized_versions(:u, :o)"),
+                {"u": member.user_id, "o": org_id},
+            )
+            auth.append((time.perf_counter() - t0) * 1000)
+    timings.sort()
+    auth.sort()
+    print(
+        f"\nretrieval docs={docs} chunks={docs * chunks_per_doc}: bm25 p50 {timings[15]:.1f} ms "
+        f"p95 {timings[28]:.1f} ms; authorized set p50 {auth[15]:.1f} ms p95 {auth[28]:.1f} ms"
+    )

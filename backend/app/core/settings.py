@@ -128,6 +128,11 @@ class Settings(BaseSettings):
     chunk_target_tokens: int = Field(default=220, ge=20, le=2_000)
     chunk_max_tokens: int = Field(default=400, ge=40, le=4_000)
     chunk_overlap_tokens: int = Field(default=30, ge=0, le=500)
+    # Retrieval defaults (admins may override per request within validated ranges).
+    retrieval_k1: float = Field(default=1.2, ge=0.0, le=3.0)
+    retrieval_b: float = Field(default=0.75, ge=0.0, le=1.0)
+    retrieval_candidates: int = Field(default=50, ge=1, le=200)
+    retrieval_rrf_k: int = Field(default=60, ge=1, le=1000)
     # Extraction limits: hostile or enormous files fail with a safe code, not an OOM.
     max_extracted_chars: int = Field(default=5_000_000, ge=1_000, le=100_000_000)
     max_pdf_pages: int = Field(default=2_000, ge=1, le=100_000)

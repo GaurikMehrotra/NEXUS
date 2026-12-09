@@ -112,12 +112,12 @@ Each criterion is verified by a command whose output is checked.
 
 ### Acceptance criteria
 
-- [ ] Strategies `dense`, `bm25`, `hybrid` (RRF) and `hybrid_rerank`, each callable independently with validated configuration.
-- [ ] BM25 matches the pure-Python reference implementation within `1e-9` on fixtures; T-08 test (unreadable documents do not change a member's BM25 scores) passes.
-- [ ] Authorized version set applied to both retrievers; post-fusion revalidation; text loaded only for revalidated candidates; reranker input spy test (AZ-14) passes; AZ-03, AZ-12, AZ-13, AZ-18 pass.
-- [ ] Retrieval traces stored without text and filtered on read.
+- [ ] Strategies `dense`, `bm25`, `hybrid` (RRF) and `hybrid_rerank`, each callable independently with validated configuration. **`bm25` is complete and independent of embeddings; `dense`, `hybrid` and `hybrid_rerank` are implemented behind replaceable embedder/reranker interfaces but return 409 until a model is approved and installed (tested only with test doubles).**
+- [x] BM25 matches the pure-Python reference implementation within `1e-9` on fixtures; T-08 test (unreadable documents do not change a member's BM25 scores) passes.
+- [ ] Authorized version set applied to both retrievers; post-fusion revalidation; text loaded only for revalidated candidates; reranker input spy test (AZ-14) passes (test doubles); revocation, version and tenant tests pass. *AZ-03/12/13/18 are covered by the retrieval tests; a one-to-one mapping to the AZ catalogue is still to be done.*
+- [x] Retrieval traces stored without text and filtered on read.
 - [ ] Minimal evaluation harness and an initial golden set (≥ 30 questions over the fictional Acme corpus, including unanswerable and restricted cases) report Recall@k, Precision@k, MRR and nDCG@k for all four strategies; results stored and shown in a basic comparison view.
-- [ ] Measured: p50/p95 latency per strategy at 1k and 10k chunks locally; cost of computing the authorized set at 1k and 10k documents.
+- [x] Measured (BM25 only; dense strategies need a model): p50/p95 latency at 1k and 10k chunks locally; cost of computing the authorized set at 1k and 10k documents. See [free-tier-constraints.md](free-tier-constraints.md#measured-retrieval-costs-phase-5).
 
 ---
 

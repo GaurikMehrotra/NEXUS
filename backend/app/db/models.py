@@ -703,3 +703,44 @@ class PipelineStageRun(Base):
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None]
     metrics: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+
+
+class RetrievalTrace(Base):
+    __tablename__ = "retrieval_traces"
+    __table_args__ = (
+        CheckConstraint(
+            "strategy IN ('dense', 'bm25', 'hybrid', 'hybrid_rerank')",
+            name="retrieval_traces_strategy_check",
+        ),
+        CheckConstraint("latency_ms >= 0", name="retrieval_traces_latency_ms_check"),
+        Index("retrieval_traces_user_idx", "org_id", "user_id", text("created_at DESC")),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    strategy: Mapped[str]
+    query_hash: Mapped[bytes]
+    params: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    stats: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    results: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    acl_epoch: Mapped[int] = mapped_column(BigInteger)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = _created()
+
+
+class EvaluationRun(Base):
+    __tablename__ = "evaluation_runs"
+    __table_args__ = (
+        CheckConstraint("k BETWEEN 1 AND 50", name="evaluation_runs_k_check"),
+        Index("evaluation_runs_org_idx", "org_id", text("created_at DESC")),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    dataset: Mapped[str]
+    k: Mapped[int] = mapped_column(Integer)
+    params: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    results: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _created()

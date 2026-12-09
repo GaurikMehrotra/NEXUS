@@ -21,14 +21,19 @@ from app.core.settings import AuthMode, Environment, Settings, get_settings
 from app.db.engine import SessionFactory, create_engine, create_session_factory
 from app.documents import router as documents
 from app.documents.limits import UploadSizeLimit
+from app.evaluation import router as evaluation
 from app.health import router as health
 from app.health.checks import Check, database_check, expected_schema_heads
 from app.identity import router as identity
 from app.ingestion import router as ingestion
+from app.ingestion.embedding import Embedder, build_embedder
+from app.ingestion.vectors import ChunkVectors
 from app.jobs.runtime import build_worker
 from app.orgs import router as orgs
 from app.providers.storage import ObjectStorage, S3Storage
 from app.providers.vector_store import QdrantVectorStore, VectorStore
+from app.retrieval import router as retrieval
+from app.retrieval.rerank import Reranker
 
 API_PREFIX = "/api/v1"
 _log = get_logger("nexus.app")
@@ -44,6 +49,9 @@ class Resources:
     checks: dict[str, Check]
     auth: AuthVerifier
     provisioner: Provisioner
+    embedder: Embedder | None = None
+    reranker: Reranker | None = None
+    chunk_vectors: ChunkVectors | None = None
 
 
 def build_resources(settings: Settings) -> Resources:
@@ -51,6 +59,7 @@ def build_resources(settings: Settings) -> Resources:
     vector_store = QdrantVectorStore(settings)
     storage = S3Storage(settings)
     sessions = create_session_factory(engine)
+    embedder = build_embedder(settings)
     return Resources(
         settings=settings,
         engine=engine,
@@ -64,6 +73,8 @@ def build_resources(settings: Settings) -> Resources:
         },
         auth=build_verifier(settings),
         provisioner=Provisioner(sessions),
+        embedder=embedder,
+        chunk_vectors=ChunkVectors(vector_store.client, settings.qdrant_collection),
     )
 
 
@@ -129,6 +140,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(documents.router)
     api.include_router(access.router)
     api.include_router(ingestion.router)
+    api.include_router(retrieval.router)
+    api.include_router(evaluation.router)
     api.include_router(ingestion.internal_router)
     if settings.auth_mode is AuthMode.DEV and settings.env in (
         Environment.DEVELOPMENT,

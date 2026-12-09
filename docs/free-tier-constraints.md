@@ -46,3 +46,18 @@ Measured with `pytest tests/bench -m bench -s` on the development container (sha
 - **Time per page:** about 0.022–0.029 s per page for the whole job without embeddings; chunking (sentence splitting and token analysis) dominates and is the first optimization target. Embedding time is not included and will dominate once a model is enabled.
 - **Database:** about 2 MB per 100 pages (chunks, text, postings and their indexes), i.e. roughly 20 KB per page; the 500 MB free-tier database holds on the order of 25 000 pages before documents, audit and answers.
 - **Qdrant memory per 1 000 chunks** (RSS delta after 20 000 random points, cosine, keyword payload indexes, vectors in RAM): 384 dims 2.9 MiB, 768 dims 7.2 MiB, 1 024 dims 4.3 MiB. The measurement is noisy (allocator and memory mapping); the arithmetic floor is 1.5 MiB (384), 3 MiB (768) and 4 MiB (1 024) per 1 000 vectors in float32. Re-measure with the approved model's dimensions.
+
+## Measured retrieval costs (Phase 5)
+
+`pytest tests/bench -m bench -s -k retrieval` on the development container (shared CPU), synthetic Zipf-distributed postings (25 terms per chunk, queries of three terms with high document frequency), one non-owner member querying an `internal` corpus, `bm25` only (dense strategies need a model). Latency includes resolving the authorized set; 30 queries per size.
+
+| Documents | Chunks | BM25 p50 / p95 | Authorized-set p50 / p95 |
+|---|---|---|---|
+| 100 | 1 000 | 20 / 58 ms | 15 / 24 ms |
+| 1 000 | 1 000 | 147 / 210 ms | 141 / 210 ms |
+| 1 000 | 10 000 | 234 / 313 ms | 147 / 212 ms |
+| 10 000 | 10 000 | 1 642 / 2 180 ms | 1 609 / 2 196 ms |
+
+- **The authorized set dominates**: `can_read` costs about 0.15 ms per document, so BM25 over 10 000 documents spends 98 % of its time deciding who may read what; scoring itself is about 90 ms for 10 000 chunks. This is the next optimization target (a set-based formulation of `can_read`). Caching the set by `acl_epoch` is **not** safe as is: elevations expire with time without bumping the epoch.
+- Two fixes found by measurement: the scoring parameters must be cast to `float8` (an integer-typed bind parameter silently changed scores), and the query needs a custom plan (`plan_cache_mode = force_custom_plan`; a cached generic plan was 2.5× slower). Revalidating the few retrieved candidates uses `authorized_versions_among`, which costs O(candidates), not O(documents).
+
