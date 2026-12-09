@@ -1,0 +1,97 @@
+# Local development and CI infrastructure for NEXUS.
+# Credentials below are development-only defaults. The backend refuses to start
+# with NEXUS_ENV=production while any of them is configured (app/core/settings.py).
+name: nexus
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${NEXUS_PG_SUPERUSER_PASSWORD:-postgres-dev-only}
+      POSTGRES_DB: postgres
+      NEXUS_MIGRATOR_PASSWORD: ${NEXUS_MIGRATOR_PASSWORD:-migrator-dev-only}
+      NEXUS_API_PASSWORD: ${NEXUS_API_PASSWORD:-api-dev-only}
+      NEXUS_JOBS_PASSWORD: ${NEXUS_JOBS_PASSWORD:-jobs-dev-only}
+    ports:
+      - "${NEXUS_PG_PORT:-5432}:5432"
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/provision-roles.sql:/nexus/provision-roles.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d nexus_test && psql -h 127.0.0.1 -U postgres -d nexus_test -tAc 'select 1' >/dev/null"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    environment:
+      QDRANT__SERVICE__API_KEY: ${NEXUS_QDRANT_API_KEY:-qdrant-dev-only}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      - "${NEXUS_QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333'"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # S3-compatible object storage (versitygw, Apache-2.0). Stands in for Supabase
+  # Storage / Cloudflare R2, which the backend reaches through the same S3 API.
+  storage:
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["/bin/sh", "/nexus/start-storage.sh"]
+    environment:
+      ROOT_ACCESS_KEY_ID: ${NEXUS_S3_ACCESS_KEY_ID:-nexus-dev-access-key}
+      ROOT_SECRET_ACCESS_KEY: ${NEXUS_S3_SECRET_ACCESS_KEY:-nexus-dev-secret-key-only}
+      NEXUS_S3_BUCKET: ${NEXUS_S3_BUCKET:-nexus-documents}
+    ports:
+      - "${NEXUS_S3_PORT:-7070}:7070"
+    volumes:
+      - ./storage/start-storage.sh:/nexus/start-storage.sh:ro
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 7070"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Optional: run the API in a container too (`docker compose --profile app up`).
+  # Most development runs the API on the host with `uv run`; see README.
+  migrate:
+    profiles: ["app"]
+    build: { context: ../backend }
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      NEXUS_MIGRATION_DATABASE_URL: postgresql+asyncpg://nexus_migrator:${NEXUS_MIGRATOR_PASSWORD:-migrator-dev-only}@postgres:5432/nexus
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    profiles: ["app"]
+    build: { context: ../backend }
+    environment:
+      NEXUS_ENV: development
+      NEXUS_DATABASE_URL: postgresql+asyncpg://nexus_api:${NEXUS_API_PASSWORD:-api-dev-only}@postgres:5432/nexus
+      NEXUS_QDRANT_URL: http://qdrant:6333
+      NEXUS_QDRANT_API_KEY: ${NEXUS_QDRANT_API_KEY:-qdrant-dev-only}
+      NEXUS_S3_ENDPOINT_URL: http://storage:7070
+      NEXUS_S3_BUCKET: ${NEXUS_S3_BUCKET:-nexus-documents}
+      NEXUS_S3_ACCESS_KEY_ID: ${NEXUS_S3_ACCESS_KEY_ID:-nexus-dev-access-key}
+      NEXUS_S3_SECRET_ACCESS_KEY: ${NEXUS_S3_SECRET_ACCESS_KEY:-nexus-dev-secret-key-only}
+      NEXUS_CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "${NEXUS_API_PORT:-8000}:8000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      qdrant: { condition: service_healthy }
+      storage: { condition: service_healthy }
+
+volumes:
+  postgres-data:
+  qdrant-data:
+  storage-data:
