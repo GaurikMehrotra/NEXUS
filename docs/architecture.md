@@ -41,9 +41,9 @@ flowchart LR
 |---|---|---|---|
 | Frontend | `next dev` | Vercel Hobby | any Node host |
 | Backend + in-process worker | container | Render Free web service | any container host; separate worker process |
-| PostgreSQL | `postgres:16` | Supabase Free | any PostgreSQL ≥ 15 |
+| PostgreSQL | `postgres:17.12-alpine` | Supabase Free | any PostgreSQL ≥ 15 |
 | Auth | local dev signer (non-production only) | Supabase Auth | any OIDC provider (JWKS) |
-| Object storage | local S3-compatible server (chosen in Phase 1) | Supabase Storage (S3 API) | Cloudflare R2, AWS S3 |
+| Object storage | Versity Gateway `versity/versitygw:v1.12.0` (Apache-2.0) | Supabase Storage (S3 API) | Cloudflare R2, AWS S3 |
 | Vector index | `qdrant/qdrant` | Qdrant Cloud Free | self-hosted Qdrant |
 | Embeddings | FastEmbed (local ONNX) | FastEmbed, or a hosted embedding API if Render CPU is too slow | any `Embedder` |
 | Generation | fake / local / Gemini | Gemini free tier, or evidence-only mode | any `Generator` |
