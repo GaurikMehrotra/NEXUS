@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from app.api.common import InputModel
 from app.auth.dependencies import Authenticated
+from app.core.ratelimit import limiter
 from app.db.models import RetrievalTrace
 from app.orgs.access import forbidden, not_found, org_transaction
 from app.retrieval.authorized import authorized_among
@@ -115,6 +116,7 @@ async def search_org(
 ) -> SearchOut:
     resources = request.app.state.resources
     defaults = resources.settings
+    limiter.check("search", user.id, limit=defaults.rate_limit_search_per_minute)
     async with org_transaction(request, user, org_id) as ctx:
         overrides = body.params.model_dump(exclude_none=True) if body.params else {}
         if overrides and not ctx.is_admin:
