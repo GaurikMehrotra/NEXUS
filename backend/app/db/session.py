@@ -44,3 +44,25 @@ async def scoped_transaction(
             },
         )
         yield session
+
+
+async def set_context(
+    session: AsyncSession,
+    *,
+    org_id: UUID | None = None,
+    invitation_token_hash: bytes | None = None,
+) -> None:
+    """Change the RLS context inside an open transaction (still transaction-local).
+
+    Used when the organization is only known after a lookup, e.g. accepting an
+    invitation (the token selects the organization) or creating one.
+    """
+    if org_id is not None:
+        await session.execute(
+            text("SELECT set_config('app.org_id', :org_id, true)"), {"org_id": str(org_id)}
+        )
+    if invitation_token_hash is not None:
+        await session.execute(
+            text("SELECT set_config('app.invitation_token_hash', :hash, true)"),
+            {"hash": invitation_token_hash.hex()},
+        )

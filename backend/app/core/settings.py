@@ -43,8 +43,12 @@ class Environment(StrEnum):
 
 
 class AuthMode(StrEnum):
-    DEV = "dev"
-    JWKS = "jwks"
+    DEV = "dev"  # local signer; development and test only (ADR-006)
+    JWKS = "jwks"  # asymmetric tokens verified with the provider's published keys
+    HS256 = "hs256"  # legacy shared-secret tokens (e.g. older Supabase projects)
+
+
+MIN_HS256_SECRET_LENGTH = 32
 
 
 def _package_version() -> str:
@@ -93,6 +97,20 @@ class Settings(BaseSettings):
 
     health_check_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
 
+    # Authentication (ADR-006). Only `sub` and `email` are taken from tokens.
+    auth_issuer: str | None = None
+    auth_audience: str = "authenticated"
+    auth_jwks_url: AnyHttpUrl | None = None
+    auth_hs256_secret: SecretStr | None = None
+    auth_clock_skew_seconds: int = Field(default=30, ge=0, le=60)
+    auth_jwks_cache_seconds: int = Field(default=600, ge=30, le=86_400)
+
+    # Organizations and invitations.
+    frontend_url: AnyHttpUrl = AnyHttpUrl("http://localhost:3000")
+    invitation_ttl_hours: int = Field(default=72, ge=1, le=168)
+    invitations_per_org_per_hour: int = Field(default=50, ge=1, le=10_000)
+    max_organizations_per_user: int = Field(default=20, ge=1, le=1_000)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
@@ -108,6 +126,7 @@ class Settings(BaseSettings):
         """Every configured secret value, for log redaction."""
         secrets: list[str] = []
         for value in (
+            self.auth_hs256_secret,
             self.qdrant_api_key,
             self.s3_access_key_id,
             self.s3_secret_access_key,
@@ -118,6 +137,13 @@ class Settings(BaseSettings):
         if db_password:
             secrets.append(db_password)
         return secrets
+
+    @model_validator(mode="after")
+    def _check_auth_configuration(self) -> Settings:
+        problems = auth_configuration_problems(self)
+        if problems:
+            raise ValueError("invalid authentication settings: " + "; ".join(problems))
+        return self
 
     @model_validator(mode="after")
     def _enforce_production_rules(self) -> Settings:
@@ -140,10 +166,39 @@ def _is_weak(secret: str | None) -> bool:
     )
 
 
+def auth_configuration_problems(settings: Settings) -> list[str]:
+    """Settings a verifier needs, checked in every environment."""
+    problems: list[str] = []
+    if settings.auth_mode is AuthMode.DEV:
+        return problems
+    if not settings.auth_issuer:
+        problems.append("NEXUS_AUTH_ISSUER is required")
+    if not settings.auth_audience:
+        problems.append("NEXUS_AUTH_AUDIENCE is required")
+    if settings.auth_mode is AuthMode.JWKS and settings.auth_jwks_url is None:
+        problems.append("NEXUS_AUTH_JWKS_URL is required when NEXUS_AUTH_MODE=jwks")
+    if settings.auth_mode is AuthMode.HS256:
+        secret = settings.auth_hs256_secret
+        if secret is None or len(secret.get_secret_value()) < MIN_HS256_SECRET_LENGTH:
+            problems.append(
+                "NEXUS_AUTH_HS256_SECRET must be at least "
+                f"{MIN_HS256_SECRET_LENGTH} characters when NEXUS_AUTH_MODE=hs256"
+            )
+    return problems
+
+
 def production_violations(settings: Settings) -> list[str]:
     violations: list[str] = []
     if settings.auth_mode is AuthMode.DEV:
         violations.append("NEXUS_AUTH_MODE must not be 'dev'")
+    if settings.auth_jwks_url is not None and settings.auth_jwks_url.scheme != "https":
+        violations.append("NEXUS_AUTH_JWKS_URL must use https:// in production")
+    if settings.auth_hs256_secret is not None and _is_weak(
+        settings.auth_hs256_secret.get_secret_value()
+    ):
+        violations.append("NEXUS_AUTH_HS256_SECRET is too short or a development default")
+    if settings.frontend_url.scheme != "https":
+        violations.append("NEXUS_FRONTEND_URL must use https:// in production")
     if settings.debug:
         violations.append("NEXUS_DEBUG must be false")
     if settings.docs_enabled:

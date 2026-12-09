@@ -10,13 +10,17 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.auth.dependencies import Provisioner
+from app.auth.verification import AuthVerifier, build_verifier
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.request_context import RequestContextMiddleware
-from app.core.settings import Settings, get_settings
+from app.core.settings import AuthMode, Environment, Settings, get_settings
 from app.db.engine import SessionFactory, create_engine, create_session_factory
 from app.health import router as health
 from app.health.checks import Check, database_check, expected_schema_heads
+from app.identity import router as identity
+from app.orgs import router as orgs
 from app.providers.storage import ObjectStorage, S3Storage
 from app.providers.vector_store import QdrantVectorStore, VectorStore
 
@@ -32,16 +36,19 @@ class Resources:
     vector_store: VectorStore
     storage: ObjectStorage
     checks: dict[str, Check]
+    auth: AuthVerifier
+    provisioner: Provisioner
 
 
 def build_resources(settings: Settings) -> Resources:
     engine = create_engine(settings)
     vector_store = QdrantVectorStore(settings)
     storage = S3Storage(settings)
+    sessions = create_session_factory(engine)
     return Resources(
         settings=settings,
         engine=engine,
-        sessions=create_session_factory(engine),
+        sessions=sessions,
         vector_store=vector_store,
         storage=storage,
         checks={
@@ -49,10 +56,13 @@ def build_resources(settings: Settings) -> Resources:
             "vector_store": vector_store.check,
             "object_storage": storage.check,
         },
+        auth=build_verifier(settings),
+        provisioner=Provisioner(sessions),
     )
 
 
 async def close_resources(resources: Resources) -> None:
+    await resources.auth.close()
     await resources.vector_store.close()
     await resources.storage.close()
     await resources.engine.dispose()
@@ -93,6 +103,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health.router)
+    api.include_router(identity.router)
+    api.include_router(orgs.router)
+    if settings.auth_mode is AuthMode.DEV and settings.env in (
+        Environment.DEVELOPMENT,
+        Environment.TEST,
+    ):
+        api.include_router(identity.dev_router)
     app.include_router(api)
 
     # Order: the request-context middleware is outermost so every response,

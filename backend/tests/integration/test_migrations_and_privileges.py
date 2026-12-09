@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from tests.integration.conftest import alembic
+from tests.integration.conftest import BACKEND_DIR, alembic
+
+HEAD = ScriptDirectory.from_config(Config(BACKEND_DIR / "alembic.ini")).get_current_head()
 
 
 async def scalar(engine: AsyncEngine, sql: str) -> object:
@@ -27,8 +31,7 @@ async def test_upgrade_downgrade_upgrade_cycle(superuser_engine: AsyncEngine) ->
 
     alembic("upgrade", "head")
     assert (
-        await scalar(superuser_engine, "SELECT version_num FROM nexus_meta.alembic_version")
-        == "0001"
+        await scalar(superuser_engine, "SELECT version_num FROM nexus_meta.alembic_version") == HEAD
     )
     assert (
         await scalar(superuser_engine, "SELECT count(*) FROM pg_namespace WHERE nspname='nexus'")
@@ -111,7 +114,7 @@ async def test_default_privileges_grant_dml_but_not_ddl(
 
 
 async def test_app_role_can_read_schema_revision_only(api_engine: AsyncEngine) -> None:
-    assert await scalar(api_engine, "SELECT version_num FROM nexus_meta.alembic_version") == "0001"
+    assert await scalar(api_engine, "SELECT version_num FROM nexus_meta.alembic_version") == HEAD
     async with api_engine.connect() as conn:
         with pytest.raises(ProgrammingError, match="permission denied"):
             await conn.execute(text("UPDATE nexus_meta.alembic_version SET version_num = 'x'"))
