@@ -59,8 +59,10 @@ jobs:
       - name: Container image builds and runs as non-root
         working-directory: .
         run: |
-          docker build -t nexus-api:ci backend
+          docker build --build-context repo=. -t nexus-api:ci backend
           test "$(docker run --rm --entrypoint id nexus-api:ci -u)" != "0"
+          docker run --rm --entrypoint sh nexus-api:ci -c \
+            'test -s /licenses/nexus/LICENSE && test -s /licenses/nexus/NOTICE && test -s /licenses/python/INDEX.tsv'
       - name: Service logs on failure
         if: failure()
         working-directory: .
