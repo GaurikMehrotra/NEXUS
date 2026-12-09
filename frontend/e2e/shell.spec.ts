@@ -1,11 +1,12 @@
-import { degradedReport, expect, mockApi, readyReport, test } from "./fixtures";
+import { degradedReport, expect, mockApi, readyReport, signIn, test } from "./fixtures";
 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`${colorScheme} theme`, () => {
     test.use({ colorScheme });
 
     test("shows live readiness when all dependencies are up", async ({ page }) => {
-      await mockApi(page, { status: 200, body: readyReport });
+      const api = await mockApi(page, { status: 200, body: readyReport });
+      await signIn(page, api);
       await page.goto("/");
 
       await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
@@ -20,7 +21,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
 
     test("shows a degraded state when a dependency is down", async ({ page }) => {
-      await mockApi(page, { status: 503, body: degradedReport });
+      const api = await mockApi(page, { status: 503, body: degradedReport });
+      await signIn(page, api);
       await page.goto("/");
 
       await expect(page.getByTestId("overall-status")).toHaveAttribute("data-tone", "warning");
@@ -30,7 +32,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
 
     test("says so plainly when the API is unreachable", async ({ page }) => {
-      await mockApi(page, "offline");
+      const api = await mockApi(page, "offline");
+      await signIn(page, api);
       await page.goto("/");
 
       const overall = page.getByTestId("overall-status");
@@ -41,7 +44,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 test("navigation never links to unbuilt features", async ({ page, isMobile }) => {
-  await mockApi(page, { status: 200, body: readyReport });
+  const api = await mockApi(page, { status: 200, body: readyReport });
+  await signIn(page, api);
   await page.goto("/");
 
   if (isMobile) {
@@ -54,10 +58,15 @@ test("navigation never links to unbuilt features", async ({ page, isMobile }) =>
   await expect(ask).toHaveAttribute("aria-disabled", "true");
   await expect(nav.locator("a[href='/ask']")).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "System status" })).toHaveAttribute("aria-current", "page");
+  // Phase 2 screens are real links; admin-only ones appear for owners and admins.
+  for (const name of ["Members", "Invitations", "Groups", "Departments", "Audit log"]) {
+    await expect(nav.getByRole("link", { name })).toBeVisible();
+  }
 });
 
 test("theme can be switched and persists across reloads", async ({ page }) => {
-  await mockApi(page, { status: 200, body: readyReport });
+  const api = await mockApi(page, { status: 200, body: readyReport });
+  await signIn(page, api);
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
 
@@ -69,7 +78,8 @@ test("theme can be switched and persists across reloads", async ({ page }) => {
 });
 
 test("unknown routes render the not-found page", async ({ page }) => {
-  await mockApi(page, { status: 200, body: readyReport });
+  const api = await mockApi(page, { status: 200, body: readyReport });
+  await signIn(page, api);
   const response = await page.goto("/does-not-exist");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

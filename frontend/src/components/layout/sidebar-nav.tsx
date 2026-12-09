@@ -39,7 +39,7 @@ function UnavailableItem({ item }: { item: NavItem }) {
   );
 }
 
-export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarNav({ onNavigate, isAdmin = false }: { onNavigate?: () => void; isAdmin?: boolean }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="flex flex-col gap-6">
@@ -49,7 +49,9 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             {section.label}
           </h2>
           <ul className="flex flex-col gap-0.5">
-            {section.items.map((item) => {
+            {section.items
+              .filter((item) => isAdmin || !item.adminOnly)
+              .map((item) => {
               if (item.availableInPhase !== null) {
                 return (
                   <li key={item.label}>

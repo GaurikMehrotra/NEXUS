@@ -1,0 +1,6 @@
+# Test fixtures only: dummy values, not credentials. Fingerprints are exact so
+# any new finding (even in the same files) still fails the scan.
+# Fake Supabase publishable key used to exercise env parsing.
+8a031c00579154556f4470829ffab46042fcfde0:frontend/src/lib/env.test.ts:generic-api-key:39
+# Dummy HS256 secret used to sign tokens in verifier unit tests.
+0db4020a32e92409e3bac82d429dc74d70a17370:backend/tests/unit/test_auth_verification.py:generic-api-key:319

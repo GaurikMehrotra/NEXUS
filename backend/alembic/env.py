@@ -22,7 +22,11 @@ if config.config_file_name is not None and not config.attributes.get("skip_loggi
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 VERSION_SCHEMA = "nexus_meta"
-target_metadata = None  # models arrive in Phase 2; migrations are explicit
+# Migrations are written explicitly; the models are compared with them by
+# `alembic check` (CI) so the two cannot drift apart.
+from app.db.models import Base  # noqa: E402
+
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:
@@ -30,6 +34,13 @@ def _database_url() -> str:
     if not url:
         raise SystemExit("NEXUS_MIGRATION_DATABASE_URL is not set")
     return str(url)
+
+
+def _include_name(name: str | None, type_: str, parent_names: object) -> bool:
+    # Only the application schema is modelled; nexus_meta holds Alembic's own table.
+    if type_ == "schema":
+        return name == "nexus"
+    return True
 
 
 def _run(connection: Connection) -> None:
@@ -42,6 +53,8 @@ def _run(connection: Connection) -> None:
         version_table_schema=VERSION_SCHEMA,
         transaction_per_migration=True,
         compare_type=True,
+        include_schemas=True,
+        include_name=_include_name,
     )
     with context.begin_transaction():
         context.run_migrations()

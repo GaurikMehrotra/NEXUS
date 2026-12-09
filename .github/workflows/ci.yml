@@ -50,6 +50,10 @@ jobs:
           uv run alembic upgrade head
           uv run alembic downgrade base
           uv run alembic upgrade head
+      - name: Models match the migrations (no schema drift)
+        env:
+          NEXUS_MIGRATION_DATABASE_URL: postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus
+        run: uv run alembic check
       - name: Tests with coverage gate
         run: uv run pytest --cov --cov-report=term-missing
       - name: OpenAPI document is current

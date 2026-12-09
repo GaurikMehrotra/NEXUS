@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -93,4 +94,7 @@ def test_categorize(exc: BaseException, expected: str) -> None:
 
 
 def test_expected_schema_heads_reads_migrations() -> None:
-    assert expected_schema_heads() == {"0001"}
+    # A single linear history; the head is the newest revision file.
+    versions = Path(__file__).parents[2] / "alembic" / "versions"
+    newest = max(p.name for p in versions.glob("*.py"))
+    assert expected_schema_heads() == {newest.split("_")[1]}

@@ -31,7 +31,7 @@ export const meta: Meta = {
   git_sha: "0123456789abcdef0123",
   environment: "development",
   features: {
-    authentication: false,
+    authentication: true,
     documents: false,
     retrieval: false,
     reranking: false,

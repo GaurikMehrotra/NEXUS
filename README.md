@@ -32,7 +32,7 @@ cd frontend && pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open <http://localhost:3000>. The status page shows the live readiness of the API, PostgreSQL, Qdrant and object storage; stop one (`docker compose -f infrastructure/docker-compose.yml stop qdrant`) to see the degraded state. API docs are at <http://localhost:8000/api/v1/docs> (development only).
+Open <http://localhost:3000>. You are sent to **Sign in**: with the default development configuration, any email address works and there is no password (the API signs a short-lived token; this mode does not exist in production). Create an organization, then invite a second address from *Invitations* and open the link it shows (in a private window) to see the invitation flow. The status page shows the live readiness of the API, PostgreSQL, Qdrant and object storage; stop one (`docker compose -f infrastructure/docker-compose.yml stop qdrant`) to see the degraded state. API docs are at <http://localhost:8000/api/v1/docs> (development only).
 
 To run the API in a container instead of on the host, replace the last three backend commands with `docker compose -f infrastructure/docker-compose.yml --profile app up -d --build --wait`.
 
@@ -45,6 +45,16 @@ To run the API in a container instead of on the host, replace the last three bac
 | S3-compatible store (versitygw) | 7070 | `nexus-dev-access-key` |
 
 The development credentials are public by design. The API refuses to start with `NEXUS_ENV=production` while any of them, debug mode, development auth or wildcard CORS is configured.
+
+### Authentication modes
+
+| `NEXUS_AUTH_MODE` (API) / `NEXT_PUBLIC_AUTH_MODE` (web) | Use | Notes |
+|---|---|---|
+| `dev` | Local development and tests | In-memory key, any email, no passwords. The API refuses it when `NEXUS_ENV=production` and does not register `/auth/dev/token` outside development and test |
+| `jwks` + `supabase` | Production with Supabase Auth | Set `NEXUS_AUTH_ISSUER`, `NEXUS_AUTH_JWKS_URL` (https) on the API, and `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` on the web app. Asymmetric keys only. **Not yet verified against a real Supabase project** (see `docs/STATUS.md`) |
+| `hs256` | Legacy shared-secret projects | `NEXUS_AUTH_HS256_SECRET`, at least 32 characters; production requires it to be strong |
+
+Roles and organizations never come from token claims: only the subject, the email and whether the email is verified are trusted ([ADR-006](docs/adr/006-authentication-verification.md)).
 
 If port 5432 is taken by a local PostgreSQL, stop it or set `NEXUS_PG_PORT` and update the URLs in `.env` to match.
 
