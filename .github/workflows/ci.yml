@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE: docker compose -f infrastructure/docker-compose.yml
+  UV_VERSION: "0.11.32"
+
+jobs:
+  backend:
+    name: Backend (lint, types, migrations, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - name: Ruff
+        run: |
+          uv run ruff check . ../scripts
+          uv run ruff format --check . ../scripts
+      - name: Mypy (strict)
+        run: |
+          uv run mypy
+          uv run mypy ../scripts/check_licenses.py
+      - name: Start Postgres, Qdrant and object storage
+        working-directory: .
+        run: $COMPOSE up -d --wait postgres qdrant storage
+      - name: Migrations upgrade, downgrade, upgrade (development database)
+        env:
+          NEXUS_MIGRATION_DATABASE_URL: postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - name: Tests with coverage gate
+        run: uv run pytest --cov --cov-report=term-missing
+      - name: OpenAPI document is current
+        run: |
+          uv run python -m app.openapi > ../frontend/src/lib/api/openapi.json
+          git diff --exit-code -- ../frontend/src/lib/api/openapi.json
+      - name: Container image builds and runs as non-root
+        working-directory: .
+        run: |
+          docker build -t nexus-api:ci backend
+          test "$(docker run --rm --entrypoint id nexus-api:ci -u)" != "0"
+      - name: Service logs on failure
+        if: failure()
+        working-directory: .
+        run: $COMPOSE logs --no-color
+
+  frontend:
+    name: Frontend (lint, types, unit, build, smoke)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Generated API types are current
+        run: |
+          pnpm gen:api
+          git diff --exit-code -- src/lib/api/schema.d.ts
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Smoke tests (mocked API; desktop and mobile, light and dark)
+        run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+
+  e2e:
+    name: End-to-end (real API and dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the full stack (API container, migrations, dependencies)
+        run: $COMPOSE --profile app up -d --build --wait
+      - name: API is ready
+        run: |
+          curl -fsS http://localhost:8000/api/v1/health/ready
+          curl -fsS http://localhost:8000/api/v1/meta
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm exec playwright install --with-deps chromium
+      - name: Full-stack browser test
+        working-directory: frontend
+        env:
+          E2E_FULL_STACK: "1"
+          E2E_PORT: "3000" # matches NEXUS_CORS_ORIGINS of the compose API
+        run: pnpm test:e2e
+      - name: Service logs on failure
+        if: failure()
+        run: $COMPOSE --profile app logs --no-color
+
+  security:
+    name: Security and licenses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scan the whole history for secrets
+      - name: Secret scan (gitleaks, full history)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 git /repo --redact --no-banner -v
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Python dependency audit (runtime dependencies)
+        working-directory: backend
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt > "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit==2.* --strict -r "$RUNNER_TEMP/requirements.txt"
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: npm dependency audit (high and critical)
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm audit --audit-level high
+      - name: License allow-list
+        run: |
+          uv venv "$RUNNER_TEMP/licenses"
+          VIRTUAL_ENV="$RUNNER_TEMP/licenses" uv pip install -r "$RUNNER_TEMP/requirements.txt" "pip-licenses==6.*"
+          "$RUNNER_TEMP/licenses/bin/pip-licenses" --from=mixed --format=json \
+            --ignore-packages pip-licenses prettytable wcwidth tomli > "$RUNNER_TEMP/python-licenses.json"
+          (cd frontend && pnpm licenses list --json) > "$RUNNER_TEMP/npm-licenses.json"
+          python3 scripts/check_licenses.py --python "$RUNNER_TEMP/python-licenses.json" --npm "$RUNNER_TEMP/npm-licenses.json"
