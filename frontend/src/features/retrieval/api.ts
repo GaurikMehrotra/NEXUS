@@ -46,7 +46,7 @@ export function useRunEvaluation(orgId: string) {
         await call(
           api.POST("/api/v1/orgs/{org_id}/evaluations/runs", {
             params: { path: { org_id: orgId } },
-            body: { dataset: "acme-golden-v1", k: 5 },
+            body: { dataset: "acme-golden-v2", k: 5 },
           }),
         )
       ).data,

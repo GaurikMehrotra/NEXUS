@@ -190,3 +190,7 @@ Run by the assistant: ruff, mypy, 5 insights integration tests plus the answerin
 ## Phase 10 evidence (polish and end-to-end)
 
 Run by the assistant: `pnpm build`, then `playwright test e2e/scenarios.spec.ts e2e/a11y.spec.ts --project=desktop` → 16 passed (4 scenario specs, 11 axe page checks with zero serious/critical violations, 1 four-width overflow check). Not run: the mobile project, `e2e/demo.fullstack.spec.ts` (needs the compose stack), the existing Playwright suites, manual screen-reader testing, dark-theme axe pass.
+
+## Phase 11 evidence (evaluation)
+
+Run by the assistant: `test_golden_v2.py` and `test_evaluation.py` (4 passed), ruff, mypy. Published numbers are in `docs/evaluation-report.md` (BM25 only). Not run: any model-dependent metric, Vitest/tsc after the one-line dataset change in the evaluation screen's API call (type-only impact expected: none).

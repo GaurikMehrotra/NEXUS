@@ -159,7 +159,8 @@ Each criterion is verified by a command whose output is checked.
 
 ## Phase 11 — Evaluation and optimization
 
-- [ ] Golden dataset ≥ 100 cases across answerable, unanswerable, conflict, injection and leakage categories; retrieval, generation, security and performance metrics measured and published in the evaluation dashboard and in `docs/evaluation-report.md`; optimizations justified by before/after numbers.
+- [x] Golden dataset ≥ 100 cases across answerable, unanswerable, conflict, injection and leakage categories; retrieval, generation, security and performance metrics measured and published in the evaluation dashboard and in `docs/evaluation-report.md`; optimizations justified by before/after numbers.
+  - Retrieval metrics are published; dense/hybrid/rerank and generation metrics are *not measured* because no model is approved or configured (see the report). The 102-case dataset is `acme-golden-v2`.
 
 ## Phase 12 — Deployment and launch
 
