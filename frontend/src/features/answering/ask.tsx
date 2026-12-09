@@ -64,7 +64,8 @@ export function AskPage() {
     setError(null);
     let id = activeId;
     if (!id) {
-      id = (await create.mutateAsync()).id;
+      // Title from the first question so the list is readable (and not all "New conversation").
+      id = (await create.mutateAsync(text.slice(0, 80))).id;
       setActiveId(id);
     }
     const controller = new AbortController();
@@ -166,9 +167,10 @@ export function AskPage() {
               size="sm"
               className="self-end"
               onClick={() =>
-                void downloadCsv(`/api/v1/orgs/${org.id}/conversations/${detail.data.id}/export`, "conversation.csv").catch((e) =>
-                  setError(errorMessage(e)),
-                )
+                void downloadCsv(
+                  `/api/v1/orgs/${org.id}/conversations/${detail.data.id}/export`,
+                  "conversation.csv",
+                ).catch((e) => setError(errorMessage(e)))
               }
             >
               Export CSV

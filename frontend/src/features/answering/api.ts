@@ -43,9 +43,15 @@ export function useConversation(orgId: string, id: string | null) {
 export function useCreateConversation(orgId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () =>
-      (await call(api.POST("/api/v1/orgs/{org_id}/conversations", { params: { path: { org_id: orgId } }, body: {} })))
-        .data,
+    mutationFn: async (title?: string) =>
+      (
+        await call(
+          api.POST("/api/v1/orgs/{org_id}/conversations", {
+            params: { path: { org_id: orgId } },
+            body: { title: title || undefined },
+          }),
+        )
+      ).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: key(orgId) }),
   });
 }
