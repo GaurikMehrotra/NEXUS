@@ -75,7 +75,7 @@ describe("SystemStatus", () => {
     expect(status).toHaveTextContent("req-500");
   });
 
-  it("lists every capability as not yet available with its roadmap phase", async () => {
+  it("marks reported capabilities available and the rest as not yet available with their roadmap phase", async () => {
     mockApi(() => jsonResponse(readyReport));
     renderWithProviders(<SystemStatus />);
 
@@ -83,7 +83,11 @@ describe("SystemStatus", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(5);
     expect(list).toHaveTextContent("Grounded answers");
     expect(list).toHaveTextContent("Phase 6");
-    expect(within(list).queryByText("Available")).not.toBeInTheDocument();
+    // Authentication shipped in Phase 2 (the fixture reports it); nothing else has.
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Sign-in and organizations");
+    expect(items[0]).toHaveTextContent("Available");
+    for (const item of items.slice(1)) expect(item).toHaveTextContent("Not available yet");
   });
 
   it("re-checks readiness on demand", async () => {

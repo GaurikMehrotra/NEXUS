@@ -5,8 +5,8 @@ Last updated: 2026-12-09
 | Phase | Name | Status | Branch / PR |
 |---|---|---|---|
 | 0 | Discovery and architecture | **Approved, merged** | [PR #1](https://github.com/GaurikMehrotra/NEXUS/pull/1) |
-| 1 | Infrastructure and foundations | **In review** | `phase-1/foundations`, [PR #2](https://github.com/GaurikMehrotra/NEXUS/pull/2) |
-| 2 | Authentication and multi-tenancy | Not started | — |
+| 1 | Infrastructure and foundations | **Approved, merged** | [PR #2](https://github.com/GaurikMehrotra/NEXUS/pull/2) |
+| 2 | Authentication and multi-tenancy | **In review** | `phase-2/auth-multitenancy` |
 | 3 | Document management and access control | Not started | — |
 | 4 | Ingestion pipeline | Not started | — |
 | 5 | Retrieval engine | Not started | — |
@@ -18,7 +18,37 @@ Last updated: 2026-12-09
 | 11 | Evaluation and optimization | Not started | — |
 | 12 | Deployment and launch | Not started | — |
 
-The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks. **It has no product features yet**: no sign-in, documents, retrieval or answers. Nothing is deployed.
+The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups and an audit log. **It has no document, retrieval or answer features yet** (Phases 3–6). Nothing is deployed.
+
+## Phase 2 evidence
+
+Checks run on 2026-12-09 in the development container against real PostgreSQL 17, Qdrant and versitygw; CI results are on the pull request.
+
+| Criterion | Evidence |
+|---|---|
+| JWT verification (ADR-006) | `tests/unit/test_auth_verification.py` (44 tests): valid, expired, not-yet-valid, wrong issuer, wrong audience, bad signature, `alg=none`, algorithm confusion (HS256 with a public key as secret, and a key/header algorithm mismatch), unknown `kid` (with the 30 s refresh rate limit), key rotation, JWKS outage with and without cached keys, symmetric keys in a JWKS never used, malformed tokens, missing required claims, invalid identity claims, unverified email reported (not rejected) |
+| Dev auth refused in production | `tests/unit/test_settings.py` (production rules incl. dev auth; https JWKS and frontend URL; strong HS256 secret) and `test_identity_api.py` (the dev token route is not registered outside development/test) |
+| Provisioning, profile | `test_identity_api.py` (12 tests): first-request provisioning, one `auth.login` audit event per session, token roles and organizations ignored, profile validation, email change, account conflict |
+| Organizations and memberships | `test_orgs_members_api.py` (22 tests): creator becomes owner, slug rules, ETag/`If-Match` (412), org limit, member field visibility by role, pagination and invalid cursors, admins cannot touch owners, **last active owner protected** (demote, remove, leave, suspended owners do not count) and a **concurrency test** (two owners demoting each other: exactly one succeeds), suspend → 404 → reactivate, leave, remove, department assignment, `acl_epoch` bumps |
+| Invitations | `test_invitations_api.py` (15 tests): token shown once and only its SHA-256 stored, single use, wrong email 403, unverified 403, expired/revoked/used 410, unknown/malformed 404, already a member 409, duplicate pending 409, owner role 422, `Idempotency-Key` required/replay/mismatch, rate limit 429, list, pagination, revoke |
+| Departments, groups, audit | `test_groups_departments_audit_api.py` (6 tests): CRUD, name conflicts, group membership (idempotent, cross-organization 404, removed with the member), audit filters and pagination, no secrets in audit events |
+| Tenant isolation | `test_tenant_isolation.py` (9 tests): **AZ-01** every org-scoped endpoint (20 requests) returns the same 404 for outsiders and nothing changes in the database; foreign resource IDs under your own organization are 404; **AZ-02** extra body fields 422, query/token claims ignored; **AZ-20** forced RLS on every tenant table with unfiltered SQL, no context sees zero rows, cross-tenant inserts and moves rejected; **AZ-16** via the suspension test above |
+| Audit append-only | `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` are `permission denied` for `nexus_app`; `DELETE` on `users`/`organizations` denied; RLS enabled **and forced** on every table in `nexus` (queried from `pg_class`) |
+| Schema drift | `alembic check` reports none (CI step); a negative test proves the comparison detects a missing column |
+| Backend gates | `ruff check`, `ruff format --check`, `mypy --strict`: clean. `pytest`: **217 passed**, coverage **95.4 %** (gate 90 %). Migration 0002 upgrade/downgrade/upgrade verified |
+| Frontend gates | `pnpm lint` (0 warnings), `pnpm typecheck`, `pnpm test`: **98** tests, `pnpm build`, `pnpm audit`: clean. Playwright with a mocked API: **46** (23 specs × desktop and mobile) including sign-in redirect and `?next=` safety, sign-out, onboarding, organization switching, invitation acceptance with the token removed from the address bar, admin screens, and **horizontal-overflow assertions at 412 px and desktop widths** |
+| Full stack, nothing mocked | `org.fullstack.spec.ts` against the real API and PostgreSQL (desktop and mobile): sign in → create organization → invite → wrong account refused → guest joins → single-use link → guest sees no admin navigation → owner suspends the guest, who loses access → every step in the audit log → sign out; and the last owner cannot leave |
+| Generated API types | Regenerated; CI diff check applies |
+
+### Not verified in Phase 2
+
+- **Supabase Auth has not been exercised against a real project** (no network access from the development environment). The Supabase paths of the sign-up, sign-in, email-verification, password-reset and update-password pages are tested only with a faked Supabase client (error mapping, PKCE redirect URLs, neutral reset response); the confirmation and reset **emails and links have not been seen working**. JWKS verification is tested against a mock JWKS server, not Supabase's endpoint. Everything else runs end to end with development sign-in.
+- `NEXUS_AUTH_MODE=hs256` (legacy shared secret) is unit-tested only.
+- Playwright layout checks cover a 412 px phone and a desktop viewport, not tablets or other browsers (Chromium only).
+
+### Deviations from the Phase 0 design
+
+Recorded in [data-model.md](data-model.md): `text` with a lowercase CHECK instead of `citext`; audit decision value `not_applicable`; extra tables `auth_sessions` and `idempotency_keys`; the users policy is a row policy (co-members of the current organization) instead of a view.
 
 ## Phase 1 evidence
 

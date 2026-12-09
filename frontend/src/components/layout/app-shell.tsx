@@ -5,6 +5,9 @@ import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { UserMenu } from "@/features/auth/user-menu";
+import { useOrgs } from "@/features/orgs/org-provider";
+import { OrgSwitcher } from "@/features/orgs/org-switcher";
 
 import { Logo } from "./logo";
 import { SidebarNav } from "./sidebar-nav";
@@ -12,6 +15,7 @@ import { ThemeToggle } from "./theme-toggle";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { isAdmin } = useOrgs();
 
   return (
     <div className="flex min-h-dvh">
@@ -31,7 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Logo />
         </div>
         <div className="flex-1 overflow-y-auto px-2 py-4">
-          <SidebarNav />
+          <SidebarNav isAdmin={isAdmin} />
         </div>
       </aside>
 
@@ -56,15 +60,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Logo />
               </div>
               <div className="flex-1 overflow-y-auto px-2 py-4">
-                <SidebarNav onNavigate={() => setMobileOpen(false)} />
+                <SidebarNav isAdmin={isAdmin} onNavigate={() => setMobileOpen(false)} />
               </div>
             </SheetContent>
           </Sheet>
-          <div className="lg:hidden">
-            <Logo />
+          <div className="min-w-0">
+            <OrgSwitcher />
           </div>
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
+            <UserMenu />
           </div>
         </header>
 

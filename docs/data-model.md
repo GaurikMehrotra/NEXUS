@@ -70,19 +70,19 @@ erDiagram
 | Column | Type | Constraints |
 |---|---|---|
 | id | uuid | PK; equals auth provider `sub` |
-| email | citext | not null, unique |
+| email | text | not null, unique; stored lowercase (CHECK `email = lower(email)`), the application lowercases on input |
 | display_name | text | not null, 1–120 chars |
 | avatar_url | text | null |
 | created_at, updated_at, last_seen_at | timestamptz | |
 
-RLS: a user sees their own row; org co-members see `id, display_name, avatar_url, email` via a membership-scoped view.
+RLS: a user sees their own row and the rows of co-members of the current organization; only their own row can be inserted or updated. (Phase 2 implements this as a row policy rather than a view; the API decides which fields to return.)
 
 **`organizations`**
 
 | Column | Type | Constraints |
 |---|---|---|
 | id | uuid | PK |
-| slug | citext | unique, `^[a-z0-9](-?[a-z0-9]){2,39}$` |
+| slug | text | unique, `^[a-z0-9](-?[a-z0-9]){2,39}$` (lowercase only, so no case-insensitive type is needed) |
 | name | text | not null |
 | acl_epoch | bigint | not null default 0; bumped on any access-affecting change |
 | settings | jsonb | validated by Pydantic; no secrets |
@@ -116,7 +116,7 @@ Indexes: `(user_id)` for "my organizations".
 |---|---|---|
 | id | uuid | PK |
 | org_id | uuid | FK |
-| email | citext | not null |
+| email | text | not null, lowercase |
 | role | `org_role` | cannot be `owner` |
 | department_id | uuid | null |
 | token_hash | bytea | unique; SHA-256 of a 256-bit random token (token itself never stored) |
@@ -305,7 +305,13 @@ Index: `(priority, run_after) WHERE status = 'queued'`; `(lease_expires_at) WHER
 
 ### 3.5 Audit, analytics, evaluation
 
-**`audit_events`** (Phase 2) — `id bigint identity, org_id null, actor_user_id, action, target_type, target_id, decision (allow, deny, n/a), via_elevation bool, request_id, metadata jsonb, created_at`. The application role has `INSERT` and `SELECT` only (append-only). Metadata never contains document text, tokens, passwords or full queries (queries are stored as a hash plus length; admins may enable storing query text per org setting, default off).
+**`audit_events`** (Phase 2) — `id bigint identity, org_id null, actor_user_id, action, target_type, target_id, decision (allow, deny, not_applicable), via_elevation bool, request_id, metadata jsonb, created_at`. The application role has `INSERT` and `SELECT` only (append-only). Metadata never contains document text, tokens, passwords or full queries (queries are stored as a hash plus length; admins may enable storing query text per org setting, default off).
+
+**`auth_sessions`** (Phase 2, added during implementation) — `user_id`, `session_hash` (`sha256(iss|sub|session id or iat)`), `first_seen_at`. One row per login session; its first insert is what writes the `auth.login` audit event ("first request per session"). RLS: own rows only.
+
+**`idempotency_keys`** (Phase 2, added during implementation) — `user_id`, `key`, `request_hash`, `status_code`, `response jsonb`, `created_at`; unique on `(user_id, key)`; replays within 24 h return the stored response, a different request under the same key returns 422. The response stored for invitations never contains the invitation token, so a replay returns `token: null`. RLS: own rows only.
+
+Deviations from the Phase 0 design, made for Phase 2: `text` plus a lowercase CHECK instead of `citext` (no extension needed on Supabase or locally); the audit decision value is `not_applicable` instead of `n/a`; the two tables above. A deferred constraint trigger (`memberships_active_owner`) enforces "at least one active owner" in the database, in addition to the API check.
 
 **`usage_events`** (Phase 5–6) — `id, org_id, user_id, request_id, kind (embedding, rerank, generation), provider, model, input_tokens, output_tokens, units, unit_price_version, cost_usd, latency_ms, created_at`.
 
