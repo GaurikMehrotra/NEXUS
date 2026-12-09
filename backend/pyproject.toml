@@ -17,6 +17,7 @@ dependencies = [
     "qdrant-client>=1.20",
     "boto3>=1.44",
     "httpx>=0.29",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [dependency-groups]
@@ -78,6 +79,8 @@ filterwarnings = ["error"]
 
 [tool.coverage.run]
 branch = true
+# SQLAlchemy's asyncio layer runs ORM code in greenlets.
+concurrency = ["greenlet", "thread"]
 source = ["app"]
 
 [tool.coverage.report]

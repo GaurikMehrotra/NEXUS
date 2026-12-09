@@ -15,6 +15,9 @@ STRONG = "s3cure-Random-Value-1234567890"
 PRODUCTION_OK: dict[str, Any] = {
     "env": "production",
     "auth_mode": "jwks",
+    "auth_issuer": "https://project.supabase.co/auth/v1",
+    "auth_jwks_url": "https://project.supabase.co/auth/v1/.well-known/jwks.json",
+    "frontend_url": "https://nexus.example.com",
     "debug": False,
     "docs_enabled": False,
     "database_url": f"postgresql+asyncpg://nexus_api:{STRONG}@db.example.com:5432/postgres",
@@ -120,3 +123,45 @@ def test_secret_values_include_every_credential() -> None:
     assert STRONG + "q" in secrets
     assert STRONG + "s" in secrets
     assert "AKIAEXAMPLEPROD" in secrets
+
+
+def test_refuses_plain_http_jwks_url() -> None:
+    assert_refused("NEXUS_AUTH_JWKS_URL", auth_jwks_url="http://project.supabase.co/jwks.json")
+
+
+def test_refuses_plain_http_frontend_url() -> None:
+    assert_refused("NEXUS_FRONTEND_URL", frontend_url="http://nexus.example.com")
+
+
+def test_refuses_weak_hs256_secret_in_production() -> None:
+    assert_refused(
+        "NEXUS_AUTH_HS256_SECRET",
+        auth_mode="hs256",
+        auth_jwks_url=None,
+        auth_hs256_secret="secret-dev-only-but-at-least-32-chars!!",
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"auth_mode": "jwks"}, "NEXUS_AUTH_ISSUER"),
+        ({"auth_mode": "jwks", "auth_issuer": "https://i"}, "NEXUS_AUTH_JWKS_URL"),
+        ({"auth_mode": "hs256", "auth_issuer": "https://i"}, "NEXUS_AUTH_HS256_SECRET"),
+        (
+            {"auth_mode": "hs256", "auth_issuer": "https://i", "auth_hs256_secret": "short"},
+            "at least 32",
+        ),
+    ],
+)
+def test_non_dev_auth_modes_need_their_settings_in_every_environment(
+    overrides: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        make_settings(env="development", **overrides)
+
+
+def test_hs256_secret_is_redacted_from_logs() -> None:
+    secret = "hs256-secret-value-that-is-long-enough-1"
+    settings = make_settings(auth_mode="hs256", auth_issuer="https://i", auth_hs256_secret=secret)
+    assert secret in settings.secret_values()
