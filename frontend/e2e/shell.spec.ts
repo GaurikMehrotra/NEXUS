@@ -43,7 +43,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-test("navigation never links to unbuilt features", async ({ page, isMobile }) => {
+test("navigation links to built features", async ({ page, isMobile }) => {
   const api = await mockApi(page, { status: 200, body: readyReport });
   await signIn(page, api);
   await page.goto("/");
@@ -54,9 +54,7 @@ test("navigation never links to unbuilt features", async ({ page, isMobile }) =>
   }
   const nav = isMobile ? page.getByTestId("mobile-nav") : page.getByTestId("sidebar");
   await expect(nav).toBeVisible();
-  const ask = nav.getByTestId("nav-unavailable-Ask");
-  await expect(ask).toHaveAttribute("aria-disabled", "true");
-  await expect(nav.locator("a[href='/ask']")).toHaveCount(0);
+  await expect(nav.locator("a[href='/ask']")).toHaveCount(1);
   await expect(nav.getByRole("link", { name: "System status" })).toHaveAttribute("aria-current", "page");
   // Phase 2 screens are real links; admin-only ones appear for owners and admins.
   for (const name of ["Members", "Invitations", "Groups", "Departments", "Audit log"]) {
