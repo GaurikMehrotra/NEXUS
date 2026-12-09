@@ -275,6 +275,13 @@ Index: `(priority, run_after) WHERE status = 'queued'`; `(lease_expires_at) WHER
 
 **`retrieval_configs`** — `id, org_id, name, strategy, params jsonb, is_default` · partial unique `(org_id) WHERE is_default`.
 
+**Implementation notes (Phase 4).**
+
+- `partially_processed` (keyword-indexed, no vectors) is retrievable: `authorized_versions` admits `completed` and `partially_processed`, and the `acl_epoch` trigger fires when retrievability changes.
+- The first chunk of each section is its *head* (`kind = section` when it begins with the heading); the section's other chunks have `parent_chunk_id` pointing at the head.
+- `pipeline_stage_runs.status` is one of `running`, `succeeded`, `failed`, `skipped`; stages are `extract`, `chunk`, `embed`, `index`, `verify`, `activate`.
+- Chunk IDs are `uuid5(version_id, "chunks_v1:" + ordinal)`; Qdrant point payloads hold only `org_id`, `document_id`, `version_id` (ADR-008).
+
 ### 3.4 Conversations and answers (Phase 6)
 
 **`conversations`** — `id, org_id, user_id, title, created_at, updated_at, deleted_at`. Only the creator can access (no sharing in v1). Index `(org_id, user_id, updated_at desc)`.

@@ -30,3 +30,19 @@ Target: **$0 per month** for the public portfolio deployment, no paid API requir
 ## Local alternative
 
 Everything runs locally with Docker (`postgres`, `qdrant`, a local S3-compatible server) plus the backend and frontend, with fake or local providers. No account or API key is needed to run the full product and its test suite locally.
+
+## Measured ingestion costs (Phase 4)
+
+Measured with `pytest tests/bench -m bench -s` on the development container (shared CPU) against local PostgreSQL 17, Qdrant and versitygw, keyword-only indexing. Corpus: synthetic English-like text, ~450 words per page, 100 pages per document (CSV: 12 dense rows per page). Order-of-magnitude figures, not production content.
+
+| Format | File KB | Chunks | Postings | Seconds / 100 pages (whole job) | Stage ms: extract / chunk / index | DB MB / 100 pages |
+|---|---|---|---|---|---|---|
+| PDF | 464 | 365 | 5 343 | 2.40 | 397 / 1 475 / 430 | 2.06 |
+| DOCX | 74 | 301 | 5 960 | 2.88 | 494 / 1 856 / 465 | 2.06 |
+| HTML | 320 | 301 | 5 836 | 2.21 | 25 / 1 649 / 477 | 1.97 |
+| Markdown | 318 | 301 | 5 939 | 2.55 | 37 / 1 711 / 729 | 2.02 |
+| CSV | 348 | 300 | 7 915 | 2.31 | 24 / 1 738 / 492 | 2.65 |
+
+- **Time per page:** about 0.022–0.029 s per page for the whole job without embeddings; chunking (sentence splitting and token analysis) dominates and is the first optimization target. Embedding time is not included and will dominate once a model is enabled.
+- **Database:** about 2 MB per 100 pages (chunks, text, postings and their indexes), i.e. roughly 20 KB per page; the 500 MB free-tier database holds on the order of 25 000 pages before documents, audit and answers.
+- **Qdrant memory per 1 000 chunks** (RSS delta after 20 000 random points, cosine, keyword payload indexes, vectors in RAM): 384 dims 2.9 MiB, 768 dims 7.2 MiB, 1 024 dims 4.3 MiB. The measurement is noisy (allocator and memory mapping); the arithmetic floor is 1.5 MiB (384), 3 MiB (768) and 4 MiB (1 024) per 1 000 vectors in float32. Re-measure with the approved model's dimensions.

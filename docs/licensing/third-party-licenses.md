@@ -30,6 +30,7 @@ CI enforcement: `scripts/check_licenses.py` runs on every pull request over the 
 | structlog | 26.1.0 | MIT OR Apache-2.0 | JSON logging | |
 | **pypdfium2** | 5.15.2 | BSD-3-Clause / Apache-2.0, plus bundled PDFium dependency licenses | PDF text extraction | Wheels bundle PDFium and its third-party components (e.g. FreeType, libjpeg-turbo, OpenJPEG, lcms2, zlib) under their own permissive licenses; their notices must be reproduced in any distributed container image |
 | pdfplumber / pdfminer.six | 0.11.11 / 20260107 | MIT / MIT | PDF tables | |
+| Pillow | (pulled in by pdfplumber) | MIT-CMU (HPND) | image decoding inside pdfplumber; not used directly | |
 | python-docx | 1.2.0 | MIT | DOCX extraction | |
 | beautifulsoup4 / lxml | 4.15.0 / 6.2.1 | MIT / BSD-3-Clause | HTML extraction | lxml wheels bundle libxml2/libxslt (MIT) |
 | markdown-it-py | 4.3.0 | MIT | Markdown parsing | |

@@ -77,6 +77,10 @@ services:
     environment:
       NEXUS_ENV: development
       NEXUS_DATABASE_URL: postgresql+asyncpg://nexus_api:${NEXUS_API_PASSWORD:-api-dev-only}@postgres:5432/nexus
+      # The ingestion worker runs inside the API process here (ADR-005 deployment mode 1),
+      # on its own database role so it is still subject to row-level security.
+      NEXUS_WORKER_DATABASE_URL: postgresql+asyncpg://nexus_jobs:${NEXUS_JOBS_PASSWORD:-jobs-dev-only}@postgres:5432/nexus
+      NEXUS_WORKER_INPROCESS: "true"
       NEXUS_QDRANT_URL: http://qdrant:6333
       NEXUS_QDRANT_API_KEY: ${NEXUS_QDRANT_API_KEY:-qdrant-dev-only}
       NEXUS_S3_ENDPOINT_URL: http://storage:7070

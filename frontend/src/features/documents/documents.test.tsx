@@ -162,6 +162,54 @@ describe("DocumentDetailPage", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("http://localhost/signed"));
   });
 
+  it("shows per-stage processing, and reprocesses a failed version", async () => {
+    const failed = {
+      version_id: "v-1",
+      document_id: "d-1",
+      status: "failed",
+      error_code: "no_text",
+      page_count: null,
+      embedding_model: null,
+      completed_at: null,
+      stages: [
+        {
+          stage: "extract",
+          attempt: 1,
+          status: "failed",
+          started_at: "2026-01-01T00:00:00Z",
+          finished_at: null,
+          duration_ms: 12,
+          error_code: "no_text",
+          metrics: {},
+        },
+      ],
+      job: {
+        id: "j-1",
+        kind: "ingest_version",
+        status: "succeeded",
+        attempts: 1,
+        max_attempts: 5,
+        run_after: "2026-01-01T00:00:00Z",
+        last_error: null,
+        created_at: "2026-01-01T00:00:00Z",
+        finished_at: null,
+      },
+    };
+    const seen = routeApi({
+      ...detail(),
+      [`GET ${O}/documents/d-1/versions/v-1/processing`]: () => jsonResponse(failed),
+      [`POST ${O}/documents/d-1/versions/v-1/reprocess`]: () =>
+        jsonResponse({ version_id: "v-1", status: "queued" }, 202),
+    });
+    renderApp(<DocumentDetailPage documentId="d-1" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Processing" }));
+    const panel = await screen.findByTestId("processing-v1");
+    expect(panel).toHaveTextContent("Extract text");
+    expect(panel).toHaveTextContent("no_text");
+    await userEvent.click(within(panel).getByRole("button", { name: /Reprocess/ }));
+    await waitFor(() => expect(seen.some((r) => r.method === "POST" && r.path.endsWith("/reprocess"))).toBe(true));
+  });
+
   it("adds and revokes grants, and explains a self-grant refusal", async () => {
     const seen = routeApi({
       ...detail(),

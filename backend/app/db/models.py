@@ -120,6 +120,13 @@ class GrantEffect(enum.StrEnum):
     DENY = "deny"
 
 
+class ChunkKind(enum.StrEnum):
+    SECTION = "section"
+    PASSAGE = "passage"
+    TABLE = "table"
+    TABLE_ROWS = "table_rows"
+
+
 class JobStatus(enum.StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
@@ -148,6 +155,7 @@ PROCESSING_STATUS = _pg_enum(ProcessingStatus, "processing_status")
 PRINCIPAL_TYPE = _pg_enum(PrincipalType, "principal_type")
 PERMISSION = _pg_enum(Permission, "permission")
 GRANT_EFFECT = _pg_enum(GrantEffect, "grant_effect")
+CHUNK_KIND = _pg_enum(ChunkKind, "chunk_kind")
 JOB_STATUS = _pg_enum(JobStatus, "job_status")
 
 
@@ -398,7 +406,7 @@ class Document(Base):
     title: Mapped[str]
     classification: Mapped[Classification] = mapped_column(CLASSIFICATION)
     inherit_collection_acl: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
-    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
     lifecycle_status: Mapped[DocumentLifecycle] = mapped_column(
         DOCUMENT_LIFECYCLE, server_default=text("'active'::nexus.document_lifecycle")
     )
@@ -586,3 +594,112 @@ class Job(Base):
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _created()
     finished_at: Mapped[datetime | None]
+
+
+class Chunk(Base):
+    __tablename__ = "chunks"
+    __table_args__ = (
+        CheckConstraint("ordinal >= 0", name="chunks_ordinal_check"),
+        CheckConstraint("length(text) > 0", name="chunks_text_check"),
+        CheckConstraint("char_start >= 0", name="chunks_char_start_check"),
+        CheckConstraint("token_count >= 0", name="chunks_token_count_check"),
+        CheckConstraint("char_end >= char_start", name="chunks_span"),
+        CheckConstraint(
+            "(page_start IS NULL AND page_end IS NULL) "
+            "OR (page_start IS NOT NULL AND page_end IS NOT NULL AND page_end >= page_start)",
+            name="chunks_pages",
+        ),
+        UniqueConstraint("version_id", "ordinal", name="chunks_version_ordinal_key"),
+        UniqueConstraint("org_id", "id", name="chunks_org_id_id_key"),
+        ForeignKeyConstraint(
+            ["org_id", "version_id"],
+            ["document_versions.org_id", "document_versions.id"],
+            name="chunks_version_fkey",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["version_id", "document_id"],
+            ["document_versions.id", "document_versions.document_id"],
+            name="chunks_document_fkey",
+            ondelete="CASCADE",
+        ),
+        Index("chunks_org_version_idx", "org_id", "version_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    document_id: Mapped[UUID]
+    version_id: Mapped[UUID]
+    parent_chunk_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("chunks.id", ondelete="SET NULL")
+    )
+    ordinal: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[ChunkKind] = mapped_column(CHUNK_KIND)
+    text: Mapped[str] = mapped_column(Text)
+    section_path: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    page_start: Mapped[int | None] = mapped_column(Integer)
+    page_end: Mapped[int | None] = mapped_column(Integer)
+    char_start: Mapped[int] = mapped_column(Integer)
+    char_end: Mapped[int] = mapped_column(Integer)
+    token_count: Mapped[int] = mapped_column(Integer)
+    content_hash: Mapped[bytes]
+
+
+class ChunkTerm(Base):
+    __tablename__ = "chunk_terms"
+    __table_args__ = (
+        CheckConstraint("tf > 0", name="chunk_terms_tf_check"),
+        ForeignKeyConstraint(
+            ["org_id", "chunk_id"],
+            ["chunks.org_id", "chunks.id"],
+            name="chunk_terms_chunk_fkey",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "chunk_terms_lookup_idx",
+            "org_id",
+            "term",
+            "version_id",
+            postgresql_include=["chunk_id", "tf"],
+        ),
+        Index("chunk_terms_version_idx", "org_id", "version_id"),
+    )
+
+    org_id: Mapped[UUID]
+    chunk_id: Mapped[UUID] = mapped_column(
+        ForeignKey("chunks.id", ondelete="CASCADE"), primary_key=True
+    )
+    version_id: Mapped[UUID]
+    term: Mapped[str] = mapped_column(Text, primary_key=True)
+    tf: Mapped[int] = mapped_column(Integer)
+
+
+class PipelineStageRun(Base):
+    __tablename__ = "pipeline_stage_runs"
+    __table_args__ = (
+        CheckConstraint("attempt >= 1", name="pipeline_stage_runs_attempt_check"),
+        CheckConstraint(
+            "status IN ('running', 'succeeded', 'failed', 'skipped')",
+            name="pipeline_stage_runs_status_check",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "version_id"],
+            ["document_versions.org_id", "document_versions.id"],
+            name="stage_runs_version_fkey",
+            ondelete="CASCADE",
+        ),
+        Index("pipeline_stage_runs_version_idx", "org_id", "version_id", "started_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    version_id: Mapped[UUID]
+    job_id: Mapped[UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+    stage: Mapped[str]
+    attempt: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str]
+    started_at: Mapped[datetime] = _created()
+    finished_at: Mapped[datetime | None]
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None]
+    metrics: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))

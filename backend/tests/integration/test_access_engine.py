@@ -776,7 +776,7 @@ async def test_tenant_tables_enforce_rls_for_the_new_tables(org: Org) -> None:
     ) as session:
         for table in ("collections", "documents", "access_grants", "document_versions", "jobs"):
             rows = await session.execute(
-                text(f"SELECT 1 FROM nexus.{table} WHERE org_id = :o"),  # noqa: S608
+                text(f"SELECT 1 FROM nexus.{table} WHERE org_id = :o"),
                 {"o": other.org_id},
             )
             assert rows.all() == [], table
