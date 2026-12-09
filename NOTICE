@@ -1,0 +1,8 @@
+NEXUS — Enterprise Knowledge Intelligence Platform
+Copyright 2026 The NEXUS Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components used by this product are listed, with their licenses,
+in docs/licensing/third-party-licenses.md. Notices required by those
+components are reproduced in distributed container images under /licenses.
