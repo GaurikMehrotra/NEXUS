@@ -38,6 +38,7 @@ describe("SidebarNav", () => {
     expect(links.map((el) => el.textContent)).toEqual([
       "Ask",
       "Search",
+      "Bookmarks",
       "Documents",
       "Collections",
       "Members",

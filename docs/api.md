@@ -169,6 +169,18 @@ Conversations are private to their author; administrators cannot read them.
 | `GET /orgs/{o}/dashboard?days=` | admin: metrics, each with the SQL that produced it |
 | `GET /orgs/{o}/audit-events/export` | admin: CSV (≤10,000 rows, formula-safe); the export is itself audited as `audit.exported` |
 
+### 2.8 Insights, bookmarks, exports [P9]
+
+| Method and path | Purpose |
+|---|---|
+| `GET /orgs/{o}/insights/knowledge-gaps` | admin: repeated unanswered questions, only when asked by ≥ `min_users` (default 2) people |
+| `GET /orgs/{o}/insights/feedback` | admin: rating counts by category and answer mode (never comments) |
+| `GET /orgs/{o}/insights/conflicts` | admin: conflicts reported by answers ("detected"); hidden unless the admin can read all cited sources |
+| `GET /orgs/{o}/insights/freshness` | documents you may list that are stale, failed or need reindexing |
+| `GET /orgs/{o}/discover?q=` | related documents among those you can read; `semantic` says whether vectors were used |
+| `PUT/GET /orgs/{o}/bookmarks`, `DELETE .../{document_id}` | your bookmarks (hidden when access is lost) |
+| `GET /orgs/{o}/conversations/{c}/export`, `GET /orgs/{o}/documents-export` | formula-safe CSV; same redaction/visibility as reading |
+
 ## 3. Answer response shape (Phase 6)
 
 ```json
