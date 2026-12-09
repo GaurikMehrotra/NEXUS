@@ -25,7 +25,7 @@ Status tracking lives in [STATUS.md](STATUS.md). This file defines **what each p
 - [x] Owner decisions of 2026-12-09 are recorded (ADR-001, ADR-004, ADR-009, licensing, workflow).
 - [x] BM25 scoring semantics are specified precisely (ADR-002), and the SQL formulation has been checked against an independent reference implementation (see STATUS.md for the evidence).
 - [x] Markdown passes lint; all relative links resolve; all Mermaid diagrams parse.
-- [ ] Owner has reviewed and approved the Phase 0 pull request.
+- [x] Owner has reviewed and approved the Phase 0 pull request.
 
 ---
 
@@ -43,20 +43,20 @@ Status tracking lives in [STATUS.md](STATUS.md). This file defines **what each p
 
 Each criterion is verified by a command whose output is checked.
 
-- [ ] `docker compose up -d` starts Postgres, Qdrant and the S3-compatible store; all report healthy within 60 s.
-- [ ] Local S3-compatible store chosen with its license recorded in the licensing document (permissive preferred).
-- [ ] `alembic upgrade head` → `downgrade base` → `upgrade head` succeeds on an empty database. The migration creates schema `nexus` and roles `nexus_app` / `nexus_worker` with the privileges in ADR-007; a test asserts `anon`, `authenticated` and `PUBLIC` have no privileges on `nexus`.
-- [ ] `GET /api/v1/health/live` → 200. `GET /api/v1/health/ready` → 200 when all dependencies respond; **503 with per-dependency status** when Postgres, Qdrant or storage is unavailable (tested for each).
-- [ ] Every response carries `X-Request-ID`; an invalid incoming value is replaced. Logs are JSON with request ID, method, path, status and duration.
-- [ ] A test proves `Authorization` headers, cookies and configured secret values never appear in log output.
-- [ ] Unhandled exceptions return `application/problem+json` with no stack trace, SQL or file path (tested).
-- [ ] Settings are validated at startup; the app **refuses to start** with `ENV=production` and any of: dev auth mode, debug mode, interactive API docs enabled, default/empty secrets, wildcard CORS (one test per rule).
-- [ ] Backend gates pass: `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (unit + integration against real Postgres/Qdrant/S3 containers), coverage ≥ 85 % on `app/core` and `app/db`.
-- [ ] Frontend gates pass: `pnpm lint`, `pnpm typecheck` (strict), `pnpm test` (Vitest + Testing Library), `pnpm build`, and a Playwright smoke test that loads the shell in light and dark themes at mobile and desktop widths.
-- [ ] The frontend displays the **real** readiness response from the backend, including a degraded state; no hard-coded values.
-- [ ] TypeScript API types are generated from the backend's OpenAPI schema, and CI fails if they are stale.
-- [ ] CI runs on every pull request: backend job, frontend job, `gitleaks`, `pip-audit`, `pnpm audit` (high/critical fail), license allow-list check. All green on the Phase 1 pull request.
-- [ ] README: local setup from a clean clone in ≤ 10 commands, verified by following it in a fresh directory.
+- [x] `docker compose up -d` starts Postgres, Qdrant and the S3-compatible store; all report healthy within 60 s.
+- [x] Local S3-compatible store chosen with its license recorded in the licensing document (permissive preferred).
+- [x] `alembic upgrade head` → `downgrade base` → `upgrade head` succeeds on an empty database. The migration creates schema `nexus` and roles `nexus_app` / `nexus_worker` with the privileges in ADR-007; a test asserts `anon`, `authenticated` and `PUBLIC` have no privileges on `nexus`.
+- [x] `GET /api/v1/health/live` → 200. `GET /api/v1/health/ready` → 200 when all dependencies respond; **503 with per-dependency status** when Postgres, Qdrant or storage is unavailable (tested for each).
+- [x] Every response carries `X-Request-ID`; an invalid incoming value is replaced. Logs are JSON with request ID, method, path, status and duration.
+- [x] A test proves `Authorization` headers, cookies and configured secret values never appear in log output.
+- [x] Unhandled exceptions return `application/problem+json` with no stack trace, SQL or file path (tested).
+- [x] Settings are validated at startup; the app **refuses to start** with `ENV=production` and any of: dev auth mode, debug mode, interactive API docs enabled, default/empty secrets, wildcard CORS (one test per rule).
+- [x] Backend gates pass: `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (unit + integration against real Postgres/Qdrant/S3 containers), coverage ≥ 85 % on `app/core` and `app/db`.
+- [x] Frontend gates pass: `pnpm lint`, `pnpm typecheck` (strict), `pnpm test` (Vitest + Testing Library), `pnpm build`, and a Playwright smoke test that loads the shell in light and dark themes at mobile and desktop widths.
+- [x] The frontend displays the **real** readiness response from the backend, including a degraded state; no hard-coded values.
+- [x] TypeScript API types are generated from the backend's OpenAPI schema, and CI fails if they are stale.
+- [x] CI runs on every pull request: backend job, frontend job, `gitleaks`, `pip-audit`, `pnpm audit` (high/critical fail), license allow-list check. All green on the Phase 1 pull request.
+- [x] README: local setup from a clean clone in ≤ 10 commands, verified by following it in a fresh directory.
 
 ---
 
