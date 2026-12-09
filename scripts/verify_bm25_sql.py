@@ -170,7 +170,7 @@ def main() -> None:
                 "org": target,
                 "version_id": uuid.uuid4(),
                 "len": 50,
-                "tf": {t: 25 for t in terms},
+                "tf": dict.fromkeys(terms, 25),
             }
             for target in orgs  # unauthorized version in same org, and another org
         ]

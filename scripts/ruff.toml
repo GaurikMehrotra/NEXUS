@@ -1,0 +1,6 @@
+# Command-line tools: same rules as the backend, but they report results with print()
+# and generate seeded, non-cryptographic test data.
+extend = "../backend/pyproject.toml"
+
+[lint]
+extend-ignore = ["T201", "S311"]

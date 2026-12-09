@@ -1,0 +1,182 @@
+"""Application settings, loaded from environment variables prefixed with ``NEXUS_``.
+
+Production safety rules are enforced at load time: the process refuses to start
+in production with development auth, debug mode, interactive API docs,
+missing or development-default secrets, or permissive CORS.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from functools import lru_cache
+from importlib.metadata import PackageNotFoundError, version
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# Credentials used by infrastructure/docker-compose.yml and .env.example.
+# None of these may be configured in production.
+DEV_DEFAULT_SECRETS: frozenset[str] = frozenset(
+    {
+        "postgres-dev-only",
+        "migrator-dev-only",
+        "api-dev-only",
+        "jobs-dev-only",
+        "qdrant-dev-only",
+        "nexus-dev-access-key",
+        "nexus-dev-secret-key-only",
+        "change-me",
+        "changeme",
+        "password",
+        "secret",
+    }
+)
+MIN_SECRET_LENGTH = 16
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class AuthMode(StrEnum):
+    DEV = "dev"
+    JWKS = "jwks"
+
+
+def _package_version() -> str:
+    try:
+        return version("nexus-backend")
+    except PackageNotFoundError:  # pragma: no cover - only when running from a bare checkout
+        return "0.0.0"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="NEXUS_",
+        env_file=(".env", "../.env"),  # backend/.env or repository-root .env
+        env_file_encoding="utf-8",
+        extra="ignore",
+        frozen=True,
+    )
+
+    env: Environment = Environment.DEVELOPMENT
+    debug: bool = False
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    docs_enabled: bool = True
+    auth_mode: AuthMode = AuthMode.DEV
+
+    app_version: str = Field(default_factory=_package_version)
+    git_sha: str = "unknown"
+
+    # Database: the API connects as a member of nexus_app (never the migrator).
+    database_url: SecretStr
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=5, ge=0, le=50)
+    # Required behind transaction-mode poolers (e.g. Supabase's pooler on port 6543).
+    db_disable_prepared_statements: bool = False
+
+    qdrant_url: AnyHttpUrl
+    qdrant_api_key: SecretStr | None = None
+
+    s3_endpoint_url: AnyHttpUrl | None = None
+    s3_region: str = "us-east-1"
+    s3_bucket: str = Field(min_length=3, max_length=63)
+    s3_access_key_id: SecretStr
+    s3_secret_access_key: SecretStr
+    s3_addressing_style: Literal["path", "virtual"] = "path"
+
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    health_check_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @property
+    def is_production(self) -> bool:
+        return self.env is Environment.PRODUCTION
+
+    def secret_values(self) -> list[str]:
+        """Every configured secret value, for log redaction."""
+        secrets: list[str] = []
+        for value in (
+            self.qdrant_api_key,
+            self.s3_access_key_id,
+            self.s3_secret_access_key,
+        ):
+            if value is not None and value.get_secret_value():
+                secrets.append(value.get_secret_value())
+        db_password = urlsplit(self.database_url.get_secret_value()).password
+        if db_password:
+            secrets.append(db_password)
+        return secrets
+
+    @model_validator(mode="after")
+    def _enforce_production_rules(self) -> Settings:
+        if not self.is_production:
+            return self
+        violations = production_violations(self)
+        if violations:
+            # Messages name settings, never values.
+            raise ValueError("refusing to start in production: " + "; ".join(sorted(violations)))
+        return self
+
+
+def _is_weak(secret: str | None) -> bool:
+    if not secret:
+        return True
+    return (
+        secret.lower() in DEV_DEFAULT_SECRETS
+        or "dev-only" in secret.lower()
+        or len(secret) < MIN_SECRET_LENGTH
+    )
+
+
+def production_violations(settings: Settings) -> list[str]:
+    violations: list[str] = []
+    if settings.auth_mode is AuthMode.DEV:
+        violations.append("NEXUS_AUTH_MODE must not be 'dev'")
+    if settings.debug:
+        violations.append("NEXUS_DEBUG must be false")
+    if settings.docs_enabled:
+        violations.append("NEXUS_DOCS_ENABLED must be false")
+
+    if _is_weak(urlsplit(settings.database_url.get_secret_value()).password):
+        violations.append(
+            "NEXUS_DATABASE_URL password is missing, too short or a development default"
+        )
+    if settings.qdrant_api_key is None or _is_weak(settings.qdrant_api_key.get_secret_value()):
+        violations.append("NEXUS_QDRANT_API_KEY is missing, too short or a development default")
+    if _is_weak(settings.s3_secret_access_key.get_secret_value()):
+        violations.append(
+            "NEXUS_S3_SECRET_ACCESS_KEY is missing, too short or a development default"
+        )
+    if settings.s3_access_key_id.get_secret_value().lower() in DEV_DEFAULT_SECRETS:
+        violations.append("NEXUS_S3_ACCESS_KEY_ID is a development default")
+
+    if settings.qdrant_url.scheme != "https":
+        violations.append("NEXUS_QDRANT_URL must use https:// in production")
+    if settings.s3_endpoint_url is not None and settings.s3_endpoint_url.scheme != "https":
+        violations.append("NEXUS_S3_ENDPOINT_URL must use https:// in production")
+
+    if not settings.cors_origins:
+        violations.append("NEXUS_CORS_ORIGINS must list the frontend origin(s)")
+    for origin in settings.cors_origins:
+        if origin == "*" or "*" in origin:
+            violations.append("NEXUS_CORS_ORIGINS must not contain wildcards")
+        elif not origin.startswith("https://"):
+            violations.append("NEXUS_CORS_ORIGINS must use https:// in production")
+    return violations
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()  # values come from the environment

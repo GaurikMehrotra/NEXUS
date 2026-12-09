@@ -1,0 +1,9 @@
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+# sharp (Next.js image optimization) pulls in libvips under LGPL-3.0-or-later. NEXUS does not
+# use next/image optimization (images.unoptimized in next.config.ts), so it is not installed.
+# See docs/licensing/third-party-licenses.md before re-enabling it.
+ignoredOptionalDependencies:
+  - sharp
