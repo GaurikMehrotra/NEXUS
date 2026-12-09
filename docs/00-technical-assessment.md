@@ -1,7 +1,14 @@
 # NEXUS — Phase 0 Technical Assessment
 
-Status: **draft for review**. Nothing in this document has been implemented yet.
+Status: **reviewed 2026-12-09.** Nothing in this document has been implemented yet.
 Date: 2026-12-09
+
+> **Revisions after review (Phase 0).** This assessment is kept as the original record. Where it differs from the documents below, they take precedence:
+>
+> - Keyword retrieval: **exact BM25 in PostgreSQL over the authorized corpus** ([ADR-002](adr/002-exact-bm25-in-postgres.md)) replaces Qdrant sparse vectors (item C4), to avoid cross-tenant/cross-permission corpus statistics and to make scoring semantics exact.
+> - Permissions are **not** copied into Qdrant payloads; retrieval filters on a query-time authorized version set ([ADR-003](adr/003-query-time-authorized-version-set.md)), replacing the payload filter in §5.3.
+> - Owner decisions: pypdfium2 + pdfplumber ([ADR-001](adr/001-pdf-extraction-libraries.md)); administrators do not read content by default, with audited elevation ([ADR-004](adr/004-admin-content-separation-and-elevation.md)); Apache-2.0 license; one branch and pull request per phase.
+> - The authoritative Phase 0/1 acceptance criteria are in the [roadmap](roadmap.md).
 
 ---
 
@@ -72,7 +79,7 @@ Free-tier figures (RAM, storage, quota, pause rules) change often. Each one will
 
 ### 3.1 Runtime topology
 
-```
+```text
 Browser ──► Next.js (Vercel) ──► FastAPI (Render) ──┬─► PostgreSQL (Supabase)   source of truth: tenants, ACLs, docs, chunks, jobs, audit
    │                                                ├─► Qdrant (Cloud)          dense + sparse vectors, ACL payload for pre-filtering
    └──► Supabase Auth (login, JWT)                  ├─► Object storage (S3 API) Supabase Storage │ R2 │ MinIO (dev)
@@ -85,7 +92,7 @@ All provider calls go through interfaces in `backend/app/providers/`. Configurat
 
 ### 3.2 Backend module layout (only modules with real responsibilities)
 
-```
+```text
 backend/app/
   main.py               app factory, middleware, routers
   core/                 settings, logging, request IDs, errors (problem+json)
@@ -110,7 +117,7 @@ Each module owns `models.py`, `schemas.py`, `service.py` and (if it exposes HTTP
 
 ### 3.3 Frontend layout
 
-```
+```text
 frontend/
   app/(auth)/            sign-in, sign-up, verify, reset
   app/(app)/[orgSlug]/   ask, documents, collections, admin, evaluation, settings
