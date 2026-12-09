@@ -149,6 +149,19 @@ Not yet implemented: per-organization retrieval configuration (`/retrieval/confi
 
 ---
 
+### 2.6 Conversations and answers [P6]
+
+| Method and path | Purpose |
+|---|---|
+| `POST/GET /orgs/{o}/conversations` | create; list own (`q` searches titles and your questions; cursor) |
+| `GET/PATCH/DELETE /orgs/{o}/conversations/{c}` | read (history re-authorized and redacted), rename, soft delete |
+| `POST .../{c}/messages` | ask; `stream=true` returns SSE: `message`, `status`, `final` (validated answer only) |
+| `POST .../messages/{m}/regenerate`, `/stop` | new answer to the same question; stop an in-flight answer |
+| `PUT .../messages/{m}/feedback` | one rating per user per message |
+| `GET .../messages/{m}/citations/{k}/source` | excerpt with page, section, version; 404 if no longer readable |
+
+Conversations are private to their author; administrators cannot read them.
+
 ## 3. Answer response shape (Phase 6)
 
 ```json

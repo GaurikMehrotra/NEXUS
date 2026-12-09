@@ -168,3 +168,9 @@ Checks run on 2026-12-09 in the development container.
 - Embedding model (Phase 4, proposal pending owner approval) and local reranker (Phase 5) must be approved before any download; network access to Hugging Face to be requested then.
 - Real Supabase, Qdrant Cloud, Gemini, Cohere and Langfuse integrations cannot be exercised from the current development environment (network policy); they are verified in Phase 12 or when access is granted.
 - Copyright holder in `NOTICE` is "The NEXUS Authors"; the owner may replace it with a personal name.
+
+## Phase 6 evidence (grounded answering)
+
+Run by the assistant: ruff, mypy, 11 unit tests (validation, prompt) and 8 integration tests (answering, with a fake generator), 3 Vitest tests plus the sidebar tests, tsc, eslint. All passed at the time of writing.
+
+Not run: full backend/frontend suites, Playwright, any real model provider. The Gemini and OpenAI-compatible adapters are written against the providers' documented request shapes but have never called a real endpoint. Streaming: adapters are non-streaming, so SSE carries status events and then the validated final answer; no unvalidated text is ever shown. A database transaction is held open while the model runs (bounded by `NEXUS_GENERATOR_TIMEOUT_SECONDS`).
