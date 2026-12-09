@@ -151,7 +151,13 @@ async def test_meta_reports_unimplemented_features_honestly(client: httpx.AsyncC
     body = (await client.get("/api/v1/meta")).json()
     assert body["name"] == "nexus"
     assert body["environment"] == "test"
-    assert set(body["features"].values()) == {False}
+    assert body["features"] == {
+        "authentication": True,  # Phase 2
+        "documents": False,
+        "retrieval": False,
+        "generation": False,
+        "reranking": False,
+    }
 
 
 @pytest.mark.parametrize("sqlstate", ["40001", "40P01"])

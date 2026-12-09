@@ -23,7 +23,13 @@ describe("SidebarNav", () => {
     }
     // The only real links are features that exist today.
     const links = screen.getAllByRole("link").filter((el) => el.tagName === "A");
-    expect(links.map((el) => el.textContent)).toEqual(["System status"]);
+    // (a non-admin sees no admin-only items)
+    expect(links.map((el) => el.textContent)).toEqual([
+      "Members",
+      "Departments",
+      "Organization",
+      "System status",
+    ]);
   });
 
   it("marks the current page", () => {

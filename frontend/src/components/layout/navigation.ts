@@ -1,11 +1,15 @@
 import {
   Activity,
+  Building2,
   FileText,
   FlaskConical,
   FolderTree,
+  MailPlus,
   MessageSquareText,
+  Network,
   ScrollText,
   ShieldCheck,
+  UsersRound,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +24,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Roadmap phase that delivers the feature; `null` when available now. */
   availableInPhase: number | null;
+  /** Only owners and admins see it (the API enforces this independently). */
+  adminOnly?: boolean;
 }
 
 export interface NavSection {
@@ -39,9 +45,13 @@ export const navigation: NavSection[] = [
   {
     label: "Administration",
     items: [
-      { label: "Members", href: "/members", icon: Users, availableInPhase: 2 },
+      { label: "Members", href: "/members", icon: Users, availableInPhase: null },
+      { label: "Invitations", href: "/invitations", icon: MailPlus, availableInPhase: null, adminOnly: true },
+      { label: "Groups", href: "/groups", icon: UsersRound, availableInPhase: null, adminOnly: true },
+      { label: "Departments", href: "/departments", icon: Network, availableInPhase: null },
+      { label: "Organization", href: "/organization", icon: Building2, availableInPhase: null },
       { label: "Access", href: "/access", icon: ShieldCheck, availableInPhase: 3 },
-      { label: "Audit log", href: "/audit", icon: ScrollText, availableInPhase: 2 },
+      { label: "Audit log", href: "/audit", icon: ScrollText, availableInPhase: null, adminOnly: true },
       { label: "Evaluation", href: "/evaluation", icon: FlaskConical, availableInPhase: 5 },
     ],
   },

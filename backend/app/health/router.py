@@ -64,7 +64,7 @@ async def meta(request: Request) -> Meta:
         git_sha=settings.git_sha,
         environment=settings.env.value,
         features=Features(
-            authentication=False,
+            authentication=True,
             documents=False,
             retrieval=False,
             generation=False,
