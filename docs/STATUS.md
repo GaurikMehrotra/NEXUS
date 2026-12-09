@@ -7,8 +7,8 @@ Last updated: 2026-12-09
 | 0 | Discovery and architecture | **Approved, merged** | [PR #1](https://github.com/GaurikMehrotra/NEXUS/pull/1) |
 | 1 | Infrastructure and foundations | **Approved, merged** | [PR #2](https://github.com/GaurikMehrotra/NEXUS/pull/2) |
 | 2 | Authentication and multi-tenancy | **Approved, merged** | [PR #3](https://github.com/GaurikMehrotra/NEXUS/pull/3) |
-| 3 | Document management and access control | **In review** | `phase-3/documents-access` |
-| 4 | Ingestion pipeline | Not started | — |
+| 3 | Document management and access control | **Approved, merged** | [PR #4](https://github.com/GaurikMehrotra/NEXUS/pull/4) |
+| 4 | Ingestion pipeline | **In review** (embedding model awaiting owner approval) | `phase-4/ingestion` |
 | 5 | Retrieval engine | Not started | — |
 | 6 | Grounded answering | Not started | — |
 | 7 | Security hardening | Not started | — |
@@ -18,7 +18,29 @@ Last updated: 2026-12-09
 | 11 | Evaluation and optimization | Not started | — |
 | 12 | Deployment and launch | Not started | — |
 
-The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are stored and listed but **not yet processed**: ingestion, retrieval and answers arrive in Phases 4–6. Nothing is deployed.
+The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are extracted, chunked and keyword-indexed by a background worker (status `partially_processed`; `completed` once an embedding model is approved and enabled). Retrieval and answers arrive in Phases 5–6. Nothing is deployed.
+
+## Phase 4 evidence
+
+Checks run on 2026-12-09 against real PostgreSQL, Qdrant and versitygw; CI results are on the pull request.
+
+| Criterion | Evidence |
+|---|---|
+| Job queue (ADR-005) | `test_job_queue.py`: transactional enqueue (rollback leaves no job), idempotency keys, concurrent claim by N workers with no double processing, lease expiry and heartbeat, backoff, `max_attempts` → `dead`, retry of dead jobs, worker role isolation under RLS |
+| Extractors | `test_extractors.py`: PDF, DOCX, HTML, Markdown, CSV; hostile inputs (zip bomb, XML entity expansion, encrypted PDF, oversized and corrupt files, mislabelled extensions) fail with safe codes |
+| Chunking | `test_chunking.py`: property test (chunk text equals the normalized-text span; spans cover the text), overlap, parent–child, tables, limits |
+| Pipeline | `test_ingestion.py`, `test_ingestion_failures.py`: stages and status, per-stage runs, provenance (pages, offsets, headings), BM25 postings, Qdrant vectors with count verification, atomic activation, versioning (new version serves only when complete, failed new version leaves the old one serving), retries, duplicate jobs, partial processing, deletion races |
+| Purge | deletion-propagation test: Qdrant points, chunks, postings, storage objects and all versions removed; verification failure is retried; refuses documents that are not tombstoned |
+| API | `test_ingestion_api.py`: processing status, structure (paginated), reprocess, admin job list and dead-job retry, 404 for invisible documents, drain endpoint token, in-process worker started by the app lifespan |
+| UI | per-stage processing panel with reprocess (Vitest); full-stack Playwright spec checks upload → `Partly processed` → stage list |
+| Gates | `ruff`, `ruff format`, `mypy --strict`: clean. `pytest`: 459 passed, coverage 94 % (gate 90 %); `alembic check` clean. `pnpm lint`, `tsc`, `pnpm test` (110), `pnpm build`: clean |
+| Measurements | [free-tier-constraints.md](free-tier-constraints.md#measured-ingestion-costs-phase-4) |
+
+### Not verified / open in Phase 4
+
+- **Embedding model: not selected, nothing downloaded.** The pipeline runs keyword-only (`NEXUS_EMBEDDING_PROVIDER=none`); versions end `partially_processed`. The local provider adapter, real embedding timings and Qdrant memory with real vectors need the owner's approval of a specific model (proposal in the Phase 4 report).
+- Vector indexing is tested with a deterministic test double, not a real model.
+- Measurements use a synthetic corpus; Qdrant memory is a process RSS delta and is noisy.
 
 ## Phase 3 evidence
 
@@ -124,6 +146,6 @@ Checks run on 2026-12-09 in the development container.
 
 ## Open items carried forward
 
-- Select and review the embedding model (Phase 4) and local reranker (Phase 5) before any download; network access to Hugging Face to be requested then.
+- Embedding model (Phase 4, proposal pending owner approval) and local reranker (Phase 5) must be approved before any download; network access to Hugging Face to be requested then.
 - Real Supabase, Qdrant Cloud, Gemini, Cohere and Langfuse integrations cannot be exercised from the current development environment (network policy); they are verified in Phase 12 or when access is granted.
 - Copyright holder in `NOTICE` is "The NEXUS Authors"; the owner may replace it with a personal name.

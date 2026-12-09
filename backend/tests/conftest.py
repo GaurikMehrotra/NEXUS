@@ -31,6 +31,10 @@ TEST_SUPERUSER_DB = os.environ.get(
     "NEXUS_TEST_SUPERUSER_DATABASE_URL",
     "postgresql+asyncpg://postgres:postgres-dev-only@localhost:5432/nexus_test",
 )
+TEST_WORKER_DB = os.environ.get(
+    "NEXUS_TEST_WORKER_DATABASE_URL",
+    "postgresql+asyncpg://nexus_jobs:jobs-dev-only@localhost:5432/nexus_test",
+)
 TEST_QDRANT_URL = os.environ.get("NEXUS_TEST_QDRANT_URL", "http://localhost:6333")
 TEST_S3_URL = os.environ.get("NEXUS_TEST_S3_ENDPOINT_URL", "http://localhost:7070")
 
