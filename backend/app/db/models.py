@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     MetaData,
+    Numeric,
     SmallInteger,
     Text,
     UniqueConstraint,
@@ -743,4 +745,155 @@ class EvaluationRun(Base):
     k: Mapped[int] = mapped_column(Integer)
     params: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     results: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _created()
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    __table_args__ = (
+        CheckConstraint("length(btrim(title)) BETWEEN 1 AND 200", name="conversations_title_check"),
+        UniqueConstraint("org_id", "id", name="conversations_org_id_id_key"),
+        Index(
+            "conversations_user_idx",
+            "org_id",
+            "user_id",
+            text("updated_at DESC"),
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str]
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _created()
+    deleted_at: Mapped[datetime | None]
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (
+        CheckConstraint("role IN ('user', 'assistant')", name="messages_role_check"),
+        CheckConstraint(
+            "answer_mode IN ('generated', 'evidence_only', 'abstained')",
+            name="messages_answer_mode_check",
+        ),
+        CheckConstraint(
+            "abstention_reason IN ('no_evidence', 'insufficient_evidence', "
+            "'conflicting_evidence', 'validation_failed', 'provider_unavailable')",
+            name="messages_abstention_reason_check",
+        ),
+        CheckConstraint(
+            "status IN ('streaming', 'complete', 'failed', 'stopped')", name="messages_status_check"
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "conversation_id"],
+            ["conversations.org_id", "conversations.id"],
+            name="messages_conversation_fkey",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("org_id", "id", name="messages_org_id_id_key"),
+        Index("messages_conversation_idx", "org_id", "conversation_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID]
+    conversation_id: Mapped[UUID]
+    role: Mapped[str]
+    content: Mapped[str] = mapped_column(server_default="")
+    answer: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    answer_mode: Mapped[str | None]
+    abstention_reason: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="complete")
+    provider: Mapped[str | None]
+    model: Mapped[str | None]
+    prompt_version: Mapped[str | None]
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    retrieval_trace_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("retrieval_traces.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = _created()
+
+
+class MessageCitation(Base):
+    __tablename__ = "message_citations"
+    __table_args__ = (
+        CheckConstraint(
+            "support IN ('direct', 'inference', 'conflict', 'excerpt')",
+            name="message_citations_support_check",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "message_id"],
+            ["messages.org_id", "messages.id"],
+            name="citations_message_fkey",
+            ondelete="CASCADE",
+        ),
+        Index("message_citations_message_idx", "org_id", "message_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID]
+    message_id: Mapped[UUID]
+    marker: Mapped[str]
+    chunk_id: Mapped[UUID] = mapped_column(ForeignKey("chunks.id", ondelete="CASCADE"))
+    version_id: Mapped[UUID]
+    document_id: Mapped[UUID]
+    quote_start: Mapped[int | None] = mapped_column(Integer)
+    quote_end: Mapped[int | None] = mapped_column(Integer)
+    support: Mapped[str]
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+    __table_args__ = (
+        CheckConstraint("rating IN ('up', 'down')", name="feedback_rating_check"),
+        CheckConstraint(
+            "category IN ('incorrect', 'missing_citation', 'irrelevant', 'outdated', "
+            "'permission_problem', 'other')",
+            name="feedback_category_check",
+        ),
+        CheckConstraint("length(comment) <= 2000", name="feedback_comment_check"),
+        ForeignKeyConstraint(
+            ["org_id", "message_id"],
+            ["messages.org_id", "messages.id"],
+            name="feedback_message_fkey",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("message_id", "user_id", name="feedback_message_user_key"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID]
+    message_id: Mapped[UUID]
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    rating: Mapped[str]
+    category: Mapped[str | None]
+    comment: Mapped[str | None]
+    created_at: Mapped[datetime] = _created()
+
+
+class UsageEvent(Base):
+    __tablename__ = "usage_events"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('embedding', 'rerank', 'generation')", name="usage_events_kind_check"
+        ),
+        Index("usage_events_org_idx", "org_id", text("created_at DESC")),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    request_id: Mapped[str | None]
+    kind: Mapped[str]
+    provider: Mapped[str]
+    model: Mapped[str]
+    input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    output_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=text("0"))
+    latency_ms: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = _created()
