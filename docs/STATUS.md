@@ -182,3 +182,7 @@ Run by the assistant: ruff, mypy, `python -m app.evaluation.injection` → "Serv
 ## Phase 8 evidence (administration)
 
 Run by the assistant: ruff, mypy, CSV unit tests, 2 admin integration tests (dashboard metrics and admin-only access; audit export), tsc, eslint, Vitest for admin/orgs/components (50 passed). Management screens, access review and the audit viewer pre-date this phase (Phases 2–3); this phase added the dashboard, date filters and CSV export. Not run: full suites, Playwright, CI on this branch. "Active users" counts distinct users with a retrieval in the window, not sign-ins.
+
+## Phase 9 evidence (advanced features)
+
+Run by the assistant: ruff, mypy, 5 insights integration tests plus the answering tests (14 passed together), tsc, eslint, Vitest for insights, answering, retrieval, documents and components. Changed a default as a result: `NEXUS_ANSWER_MIN_BM25_SCORE` 0.5 → 0.1 because BM25 magnitude depends on corpus size and a two-document test corpus fell below 0.5; it needs tuning on a real corpus in Phase 11. Not run: full suites, Playwright, CI on this branch.

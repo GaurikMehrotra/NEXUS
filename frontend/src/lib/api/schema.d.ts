@@ -233,6 +233,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bookmarks
+         * @description Only bookmarks whose document the caller can still list: revocation hides them.
+         */
+        get: operations["list_bookmarks_api_v1_orgs__org_id__bookmarks_get"];
+        /** Add Bookmark */
+        put: operations["add_bookmark_api_v1_orgs__org_id__bookmarks_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/bookmarks/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Bookmark */
+        delete: operations["remove_bookmark_api_v1_orgs__org_id__bookmarks__document_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/collections": {
         parameters: {
             query?: never;
@@ -377,6 +415,27 @@ export interface paths {
         head?: never;
         /** Rename Conversation */
         patch: operations["rename_conversation_api_v1_orgs__org_id__conversations__conversation_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/conversations/{conversation_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Conversation
+         * @description Your own conversation as CSV. It goes through the same redaction as reading it, so a
+         *     source you can no longer access never appears in an export.
+         */
+        get: operations["export_conversation_api_v1_orgs__org_id__conversations__conversation_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/conversations/{conversation_id}/messages": {
@@ -532,6 +591,27 @@ export interface paths {
         patch: operations["rename_department_api_v1_orgs__org_id__departments__department_id__patch"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Discover
+         * @description Related documents among those the caller can read. Semantic when an embedding model
+         *     is configured; keyword (BM25) otherwise, and the response says which.
+         */
+        get: operations["discover_api_v1_orgs__org_id__discover_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/documents": {
         parameters: {
             query?: never;
@@ -552,6 +632,26 @@ export interface paths {
          *     sends several in parallel for bulk uploads.
          */
         post: operations["upload_document_api_v1_orgs__org_id__documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/documents-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Documents
+         * @description The documents you can list (metadata only), as CSV.
+         */
+        get: operations["export_documents_api_v1_orgs__org_id__documents_export_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -930,6 +1030,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/insights/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detected Conflicts
+         * @description Conflicts that answers reported ("detected", not proven), newest first. An
+         *     administrator sees one only if they can read every source it cites.
+         */
+        get: operations["detected_conflicts_api_v1_orgs__org_id__insights_conflicts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/insights/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Feedback Analytics
+         * @description Counts only; free-text comments are never aggregated or shown here.
+         */
+        get: operations["feedback_analytics_api_v1_orgs__org_id__insights_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/insights/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Freshness
+         * @description Documents (that the caller may list) whose current version is old, failed, or
+         *     indexed without vectors while an embedder is configured.
+         */
+        get: operations["freshness_api_v1_orgs__org_id__insights_freshness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/insights/knowledge-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Knowledge Gaps
+         * @description Questions that went unanswered, shown only when at least ``min_users`` different
+         *     people asked them (so an administrator cannot read one person's private question).
+         */
+        get: operations["knowledge_gaps_api_v1_orgs__org_id__insights_knowledge_gaps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/invitations": {
         parameters: {
             query?: never;
@@ -1184,6 +1367,38 @@ export interface components {
              */
             file: string;
         };
+        /** BookmarkIn */
+        BookmarkIn: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Note */
+            note?: string | null;
+        };
+        /** BookmarkOut */
+        BookmarkOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            /** Title */
+            title: string;
+        };
         /** ChunkOut */
         ChunkOut: {
             /** Char End */
@@ -1291,6 +1506,32 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** ConflictOut */
+        ConflictOut: {
+            /**
+             * Detected At
+             * Format: date-time
+             */
+            detected_at: string;
+            /** Documents */
+            documents: string[];
+            /** Label */
+            label: string;
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /** Summary */
+            summary: string;
+        };
+        /** ConflictsOut */
+        ConflictsOut: {
+            /** Conflicts */
+            conflicts: components["schemas"]["ConflictOut"][];
+            /** Hidden */
+            hidden: number;
         };
         /** ConversationCreate */
         ConversationCreate: {
@@ -1460,6 +1701,31 @@ export interface components {
              */
             email_verified: boolean;
         };
+        /** DiscoverItem */
+        DiscoverItem: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Score */
+            score: number;
+            /** Section Path */
+            section_path: string[];
+            /** Snippet */
+            snippet: string;
+            /** Title */
+            title: string;
+        };
+        /** DiscoverOut */
+        DiscoverOut: {
+            /** Items */
+            items: components["schemas"]["DiscoverItem"][];
+            /** Semantic */
+            semantic: boolean;
+            /** Strategy */
+            strategy: string;
+        };
         /**
          * DocFormat
          * @enum {string}
@@ -1627,6 +1893,74 @@ export interface components {
              * @enum {string}
              */
             rating: "up" | "down";
+        };
+        /** FeedbackOut */
+        FeedbackOut: {
+            /** Helpful */
+            helpful: number;
+            /** Not Helpful */
+            not_helpful: number;
+            /** Rows */
+            rows: components["schemas"]["FeedbackRow"][];
+            /** Window Days */
+            window_days: number;
+        };
+        /** FeedbackRow */
+        FeedbackRow: {
+            /** Answer Mode */
+            answer_mode: string;
+            /** Category */
+            category: string;
+            /** Count */
+            count: number;
+            /** Rating */
+            rating: string;
+        };
+        /** FreshnessItem */
+        FreshnessItem: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Processing Status */
+            processing_status: string;
+            /** Reason */
+            reason: string;
+            /** Title */
+            title: string;
+            /**
+             * Version Created At
+             * Format: date-time
+             */
+            version_created_at: string;
+            /** Version No */
+            version_no: number;
+        };
+        /** Gap */
+        Gap: {
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Question */
+            question: string;
+            /** Times */
+            times: number;
+            /** Users */
+            users: number;
+        };
+        /** GapsOut */
+        GapsOut: {
+            /** Gaps */
+            gaps: components["schemas"]["Gap"][];
+            /** Min Users */
+            min_users: number;
+            /** Note */
+            note: string;
+            /** Window Days */
+            window_days: number;
         };
         /** GrantCreate */
         GrantCreate: {
@@ -2924,6 +3258,100 @@ export interface operations {
             };
         };
     };
+    list_bookmarks_api_v1_orgs__org_id__bookmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarkOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_bookmark_api_v1_orgs__org_id__bookmarks_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookmarkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_bookmark_api_v1_orgs__org_id__bookmarks__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_collections_api_v1_orgs__org_id__collections_get: {
         parameters: {
             query?: {
@@ -3425,6 +3853,38 @@ export interface operations {
             };
         };
     };
+    export_conversation_api_v1_orgs__org_id__conversations__conversation_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ask_api_v1_orgs__org_id__conversations__conversation_id__messages_post: {
         parameters: {
             query?: never;
@@ -3766,6 +4226,39 @@ export interface operations {
             };
         };
     };
+    discover_api_v1_orgs__org_id__discover_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_documents_api_v1_orgs__org_id__documents_get: {
         parameters: {
             query?: {
@@ -3830,6 +4323,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_documents_api_v1_orgs__org_id__documents_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -4765,6 +5289,137 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detected_conflicts_api_v1_orgs__org_id__insights_conflicts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    feedback_analytics_api_v1_orgs__org_id__insights_feedback_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freshness_api_v1_orgs__org_id__insights_freshness_get: {
+        parameters: {
+            query?: {
+                stale_days?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreshnessItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_gaps_api_v1_orgs__org_id__insights_knowledge_gaps_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                min_users?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapsOut"];
+                };
             };
             /** @description Validation Error */
             422: {
