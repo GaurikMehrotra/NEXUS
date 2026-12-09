@@ -63,7 +63,7 @@ CI enforcement: `scripts/check_licenses.py` runs on every pull request over the 
 | shadcn/ui components | copied source | MIT (attribution kept in component headers / NOTICE) |
 | motion (Framer Motion) | 15.0.2 | MIT |
 | lucide-react | 1.89.0 | ISC |
-| @tanstack/react-query / react-table | 5.108.7 / 9.3.1 | MIT |
+| @tanstack/react-query / react-table | 5.108.7 / 8.21.3 | MIT |
 | recharts | 3.11.3 | MIT |
 | zod | 4.6.7 | MIT |
 | react-hook-form | 7.93.0 | MIT |

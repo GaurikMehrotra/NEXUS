@@ -86,29 +86,29 @@ Behaviour worth knowing (all covered by tests):
 
 ### 2.3 Collections, documents, access [P3]
 
+Implemented in Phase 3 (the generated OpenAPI document is the source of truth). Documents the caller cannot see are **404**; visible but lacking the needed permission is **403**; reading content of a document the caller only manages is 403 `content-not-readable`.
+
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/orgs/{org_id}/collections` | member | collections visible to caller |
-| POST | `/orgs/{org_id}/collections` | manager+ | create |
-| PATCH | `/orgs/{org_id}/collections/{id}` | manage | rename, description, default classification |
+| GET | `/orgs/{org_id}/collections` | member | collections the caller can use; document counts only count visible documents for non-admins |
+| POST | `/orgs/{org_id}/collections` | not a viewer | create (the creator gets manage and contribute grants) |
+| GET/PATCH/DELETE | `/orgs/{org_id}/collections/{id}` | read / manage | details; rename, description, default classification (`If-Match`); delete an empty collection |
 | POST | `/orgs/{org_id}/collections/{id}/archive` · `/restore` | manage | |
-| GET | `/orgs/{org_id}/documents` | member | list readable documents (admins: all metadata, flagged `readable: false` where applicable) |
-| POST | `/orgs/{org_id}/documents` | contribute on collection | multipart upload → 202 `{document, version, job}` |
-| GET | `/orgs/{org_id}/documents/{id}` | read (or manage for metadata) | details, processing status |
-| PATCH | `/orgs/{org_id}/documents/{id}` | manage | title, tags, classification, collection (move), inherit flag |
-| POST | `/orgs/{org_id}/documents/{id}/versions` | contribute | upload new version → 202 |
-| GET | `/orgs/{org_id}/documents/{id}/versions` | read / manage | version history |
-| GET | `/orgs/{org_id}/documents/{id}/versions/{vid}/download` | read | short-lived signed URL (≤ 5 min), audited |
-| GET | `/orgs/{org_id}/documents/{id}/versions/{vid}/structure` | read | extracted outline + chunks for preview |
-| POST | `/orgs/{org_id}/documents/{id}/versions/{vid}/reprocess` | manage | re-run ingestion (new job) |
+| GET | `/orgs/{org_id}/documents` | member | documents the caller can read or manage; filters `q`, `collection_id`, `classification`, `status`, `include_archived`; sort `title`/`updated_at`/`created_at`; cursor pagination |
+| POST | `/orgs/{org_id}/documents` | contribute on the collection | multipart upload (`file`, `collection_id`, `title?`, `classification?`, `allow_duplicate`) → 201; duplicate content gives 409 `duplicate-document` listing only visible duplicates |
+| GET/PATCH | `/orgs/{org_id}/documents/{id}` | read or manage / manage | details (`access` flags); title, tags, classification, collection (move), inherit flag (`If-Match`) |
+| GET/POST | `/orgs/{org_id}/documents/{id}/versions` | read or manage / contribute | version history; upload a new version (the current pointer moves only when processing completes, Phase 4) |
+| POST | `/orgs/{org_id}/documents/{id}/versions/{vid}/download` | read | signed URL, TTL ≤ 300 s, audited (`via_elevation` recorded) |
 | POST | `/orgs/{org_id}/documents/{id}/archive` · `/restore` | manage | |
-| DELETE | `/orgs/{org_id}/documents/{id}` | manage | permanent delete → 202 purge job; requires `Idempotency-Key` and `If-Match` |
-| GET | `/orgs/{org_id}/{collections\|documents}/{id}/grants` | manage | ACL |
-| POST | `/orgs/{org_id}/{collections\|documents}/{id}/grants` | manage | add grant (self-grant guard applies) |
-| DELETE | `/orgs/{org_id}/{collections\|documents}/{id}/grants/{grant_id}` | manage | revoke (kept as history) |
-| POST | `/orgs/{org_id}/access/preview` | admin | `{user_id, document_id}` → decision + rule that produced it |
-| GET/POST | `/orgs/{org_id}/access/elevations` | admin | list / take elevation `{document_id or collection_id, reason, duration_minutes}` |
-| DELETE | `/orgs/{org_id}/access/elevations/{id}` | admin or grantee | end elevation |
+| DELETE | `/orgs/{org_id}/documents/{id}` | owner, admin or manager role | permanent delete: tombstones the document (404 for everyone) and enqueues `purge_document` → 202 (executed in Phase 4) |
+| GET/POST | `/orgs/{org_id}/{collections\|documents}/{id}/acl` | manage | list grants (with revoked history) / add (self-grant guard applies) |
+| DELETE | `/orgs/{org_id}/{collections\|documents}/{id}/acl/{grant_id}` | manage | revoke (kept as history) |
+| GET | `/orgs/{org_id}/documents/{id}/access-preview?user_id=` | manage | the three decisions with the precedence step and reason, plus the grants that exist |
+| GET/POST | `/orgs/{org_id}/elevations` | admin | list / take an elevation `{document_id or collection_id, reason, duration_minutes 1–1440}` |
+| DELETE | `/orgs/{org_id}/elevations/{id}` | admin | end an elevation |
+| GET | `/orgs/{org_id}/access-review` | member | active elevations and audit events that affected the caller |
+
+Planned for Phase 4: `…/versions/{vid}/structure`, `…/versions/{vid}/reprocess`.
 
 ### 2.4 Jobs [P4]
 
