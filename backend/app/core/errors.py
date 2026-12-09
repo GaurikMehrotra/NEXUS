@@ -48,12 +48,14 @@ class ProblemError(Exception):
         *,
         type_: str | None = None,
         headers: Mapping[str, str] | None = None,
+        extensions: Mapping[str, Any] | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = status
         self.detail = detail
         self.type_ = type_ or _TYPES_BY_STATUS.get(status, "error")
         self.headers = headers
+        self.extensions = dict(extensions) if extensions else None
 
 
 def problem_body(
@@ -62,6 +64,7 @@ def problem_body(
     *,
     type_: str | None = None,
     errors: list[dict[str, Any]] | None = None,
+    extensions: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {
         "type": ERROR_TYPE_PREFIX + (type_ or _TYPES_BY_STATUS.get(status, "error")),
@@ -72,6 +75,8 @@ def problem_body(
     }
     if errors:
         body["errors"] = errors
+    if extensions:
+        body.update(extensions)  # RFC 9457 extension members, set by our own code only
     return body
 
 
@@ -82,9 +87,10 @@ def problem_response(
     type_: str | None = None,
     errors: list[dict[str, Any]] | None = None,
     headers: Mapping[str, str] | None = None,
+    extensions: Mapping[str, Any] | None = None,
 ) -> JSONResponse:
     return JSONResponse(
-        problem_body(status, detail, type_=type_, errors=errors),
+        problem_body(status, detail, type_=type_, errors=errors, extensions=extensions),
         status_code=status,
         media_type=PROBLEM_CONTENT_TYPE,
         headers=dict(headers) if headers else None,
@@ -112,7 +118,9 @@ def _validation_errors(exc: RequestValidationError) -> list[dict[str, Any]]:
 
 async def _handle_problem(_request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ProblemError)
-    return problem_response(exc.status, exc.detail, type_=exc.type_, headers=exc.headers)
+    return problem_response(
+        exc.status, exc.detail, type_=exc.type_, headers=exc.headers, extensions=exc.extensions
+    )
 
 
 async def _handle_http(_request: Request, exc: Exception) -> JSONResponse:

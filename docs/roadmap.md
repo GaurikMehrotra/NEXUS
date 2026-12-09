@@ -81,15 +81,15 @@ Each criterion is verified by a command whose output is checked.
 
 ### Acceptance criteria
 
-- [ ] Upload (single, bulk, drag-and-drop) with progress; server-side validation: size limit, magic bytes, format allow-list, macro-enabled formats rejected, filename sanitized, SHA-256 computed, duplicate detection within the organization (warn, allow explicit override).
-- [ ] Objects stored under server-generated keys in a private bucket; downloads via ≤ 5-minute signed URLs (AZ-19).
-- [ ] Collections CRUD, archive/restore; documents: rename, tags, classification, move, archive/restore, permanent delete (enqueues purge; executed in Phase 4).
-- [ ] Versioning: new version upload; version history; current version pointer unchanged until a version completes.
-- [ ] Access engine: `can_read`, `can_contribute`, `can_manage` and the authorized version set implemented in SQL per [authorization.md](security/authorization.md), with a unit test for **every rule and precedence step**.
-- [ ] ACL editor (document and collection), permission preview ("why can / can't user X read this?"), elevation flow with reason and expiry, revocation history.
-- [ ] Self-grant guard (AZ-15), viewer restrictions (AZ-17), admin-is-not-reader (AZ-05), elevation (AZ-06, AZ-07), deny precedence (AZ-08), restricted inheritance (AZ-09) pass.
-- [ ] Every permission change bumps `acl_epoch` in the same transaction (test).
-- [ ] Documents UI with TanStack Table: search, filters, sorting, status, "managed but not readable" state for admins.
+- [x] Upload (single, bulk, drag-and-drop) with progress; server-side validation: size limit, magic bytes, format allow-list, macro-enabled formats rejected, filename sanitized, SHA-256 computed, duplicate detection within the organization (warn, allow explicit override).
+- [x] Objects stored under server-generated keys in a private bucket; downloads via ≤ 5-minute signed URLs (AZ-19).
+- [x] Collections CRUD, archive/restore; documents: rename, tags, classification, move, archive/restore, permanent delete (enqueues purge; executed in Phase 4).
+- [x] Versioning: new version upload; version history; current version pointer unchanged until a version completes.
+- [x] Access engine: `can_read`, `can_contribute`, `can_manage` and the authorized version set implemented in SQL per [authorization.md](security/authorization.md), with a unit test for **every rule and precedence step**.
+- [x] ACL editor (document and collection), permission preview ("why can / can't user X read this?"), elevation flow with reason and expiry, revocation history.
+- [x] Self-grant guard (AZ-15), viewer restrictions (AZ-17), admin-is-not-reader (AZ-05), elevation (AZ-06, AZ-07), deny precedence (AZ-08), restricted inheritance (AZ-09) pass.
+- [x] Every permission change bumps `acl_epoch` in the same transaction (test).
+- [x] Documents UI with TanStack Table: search, filters, sorting, status, "managed but not readable" state for admins.
 
 ---
 

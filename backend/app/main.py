@@ -10,6 +10,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.access import router as access
 from app.auth.dependencies import Provisioner
 from app.auth.verification import AuthVerifier, build_verifier
 from app.core.errors import register_error_handlers
@@ -17,6 +18,8 @@ from app.core.logging import configure_logging, get_logger
 from app.core.request_context import RequestContextMiddleware
 from app.core.settings import AuthMode, Environment, Settings, get_settings
 from app.db.engine import SessionFactory, create_engine, create_session_factory
+from app.documents import router as documents
+from app.documents.limits import UploadSizeLimit
 from app.health import router as health
 from app.health.checks import Check, database_check, expected_schema_heads
 from app.identity import router as identity
@@ -100,11 +103,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         swagger_ui_oauth2_redirect_url=None,
     )
     register_error_handlers(app)
+    app.add_middleware(UploadSizeLimit, max_file_bytes=settings.max_upload_bytes)
 
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health.router)
     api.include_router(identity.router)
     api.include_router(orgs.router)
+    api.include_router(documents.router)
+    api.include_router(access.router)
     if settings.auth_mode is AuthMode.DEV and settings.env in (
         Environment.DEVELOPMENT,
         Environment.TEST,

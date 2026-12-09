@@ -83,7 +83,8 @@ export async function mockApi(
     const key = `${request.method()} ${url.pathname}`;
     calls.push(key);
     const raw = request.postData();
-    const parsed = raw ? (JSON.parse(raw) as unknown) : undefined;
+    const isJson = (request.headers()["content-type"] ?? "").includes("json");
+    const parsed = raw && isJson ? (JSON.parse(raw) as unknown) : undefined;
     bodies.set(key, [...(bodies.get(key) ?? []), parsed]);
     const handler = handlers.get(key);
     if (!handler) {
