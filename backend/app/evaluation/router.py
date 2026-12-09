@@ -14,7 +14,7 @@ from app.api.common import InputModel
 from app.auth.dependencies import Authenticated
 from app.core.ids import uuid7
 from app.db.models import EvaluationRun
-from app.evaluation.runner import DATASETS, load_dataset, run_evaluation
+from app.evaluation.runner import DATASETS, load_dataset, run_evaluation, run_generation_eval
 from app.orgs.access import Capability, not_found, org_transaction
 from app.retrieval.service import Params
 
@@ -73,6 +73,24 @@ async def create_run(
             embedder=resources.embedder,
             reranker=resources.reranker,
         )
+        dataset_doc = load_dataset(body.dataset)
+        if resources.generator is None:
+            results["generation"] = {
+                "status": "unavailable",
+                "reason": "No generation model is configured; answers and cost are not measured.",
+            }
+        else:
+            results["generation"] = await run_generation_eval(
+                ctx.session,
+                settings=settings,
+                generator=resources.generator,
+                vectors=resources.chunk_vectors,
+                embedder=resources.embedder,
+                reranker=resources.reranker,
+                org_id=org_id,
+                user_id=user.id,
+                dataset=dataset_doc,
+            )
         run = EvaluationRun(
             id=uuid7(),
             org_id=org_id,
