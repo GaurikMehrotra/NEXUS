@@ -14,7 +14,7 @@ The tables below list significant dependencies **planned** for NEXUS. Library li
 | Model weights | various (MIT, Apache-2.0, CC-BY, custom/non-commercial) | Each model reviewed before download (publisher, license, size, runtime, purpose); non-commercial licenses not allowed as defaults |
 | Hosted APIs | Gemini, Cohere, Langfuse Cloud, Supabase, Qdrant Cloud | Governed by terms of service, not code licenses; restrictions listed in §5 |
 
-CI enforcement (Phase 1): `pip-licenses` and `license-checker` (or equivalent) with an allow-list; the build fails on any license outside it.
+CI enforcement: `scripts/check_licenses.py` runs on every pull request over the Python runtime dependencies (`pip-licenses`) and the complete npm tree including dev dependencies (`pnpm licenses list`). It allows permissive licenses, MPL-2.0 (unmodified dependencies), OFL-1.1 (fonts) and CC-BY-4.0 (data), and fails on any GPL-family (including LGPL), source-available, non-commercial or undeclared license. Exceptions require a reviewed entry in the script's `EXCEPTIONS` table and a row in this document; there are none.
 
 ## 2. Backend (Python)
 
@@ -58,7 +58,7 @@ CI enforcement (Phase 1): `pip-licenses` and `license-checker` (or equivalent) w
 |---|---|---|
 | next | 16.5.1 | MIT |
 | react | 19.3.1 | MIT |
-| tailwindcss | 4.3.5 | MIT |
+| tailwindcss | 4.3.3 | MIT |
 | @radix-ui/* | 1.x | MIT |
 | shadcn/ui components | copied source | MIT (attribution kept in component headers / NOTICE) |
 | motion (Framer Motion) | 15.0.2 | MIT |
@@ -69,9 +69,19 @@ CI enforcement (Phase 1): `pip-licenses` and `license-checker` (or equivalent) w
 | react-hook-form | 7.93.0 | MIT |
 | @supabase/supabase-js / @supabase/ssr | 2.120.0 / 0.12.7 | MIT |
 | vitest, @testing-library/react, openapi-typescript | — | MIT (dev) |
-| @playwright/test | 1.65.2 | Apache-2.0 (dev) |
+| @playwright/test | 1.63.0 (pinned to the preinstalled browser build) | Apache-2.0 (dev) |
+| next-themes, openapi-fetch, clsx, tailwind-merge | 0.4.6, 0.17.0, 2.1.1, 3.7.3 | MIT |
+| class-variance-authority | 0.7.1 | Apache-2.0 |
+| geist (font) | 1.9.2 | SIL Open Font License 1.1 |
 
-Fonts (planned): Inter or Geist — both under the SIL Open Font License 1.1, which permits bundling with commercial software. To be confirmed when chosen in Phase 1.
+Font: **Geist** (`geist` package), SIL Open Font License 1.1, which permits bundling with commercial software; the font may not be sold on its own.
+
+Phase 1 review of the full resolved npm tree (`pnpm licenses list`):
+
+- **Excluded: `sharp`** (optional dependency of Next.js, used only for `next/image` optimization). Its prebuilt `@img/sharp-libvips-*` binaries are **LGPL-3.0-or-later**. NEXUS does not use image optimization (`images.unoptimized` in `next.config.ts`), so `sharp` is listed in `ignoredOptionalDependencies` (`frontend/pnpm-workspace.yaml`) and is not installed. Re-enabling it needs a recorded decision here.
+- **MPL-2.0, build or dev time only, unmodified:** `lightningcss` (CSS compilation inside the Next.js build) and `axe-core` (pulled in by the accessibility lint rules). Neither is shipped as modified source; MPL-2.0 obligations apply only to modified MPL files.
+- **CC-BY-4.0:** `caniuse-lite` (browser support data used at build time). Attribution is satisfied by the package's own notice.
+- Everything else is MIT, ISC, BSD, Apache-2.0, 0BSD, BlueOak-1.0.0, CC0-1.0 or Python-2.0.
 
 Version numbers above are the latest published at the check date; Phase 1 pins exact versions in lockfiles, which may differ.
 
@@ -88,9 +98,9 @@ Per the owner's requirement, no model is downloaded until this table has its row
 
 | Service | Code license (if self-hosted) | Use in NEXUS | Restriction to note |
 |---|---|---|---|
-| PostgreSQL | PostgreSQL License (permissive) | database | — |
-| Qdrant (server) | Apache-2.0 *(to verify against the image used in Phase 1)* | vector index | Qdrant Cloud free tier governed by Qdrant's terms |
-| Local S3-compatible server (dev only) | **to be chosen in Phase 1** | local object storage | Some popular options (e.g. MinIO) are **AGPL-3.0**; acceptable only as an unmodified, separately run dev tool, never bundled. A permissively licensed option is preferred if it works |
+| PostgreSQL | PostgreSQL License (permissive); local image `postgres:17.12-alpine` (Alpine packages under their own licenses, not redistributed by NEXUS) | database | — |
+| Qdrant (server) | Apache-2.0: image `qdrant/qdrant:v1.20.3` carries no license label; `LICENSE` at the upstream tag `v1.20.3` is Apache-2.0 (checked 2026-12-09) | vector index | Qdrant Cloud free tier governed by Qdrant's terms |
+| Local S3-compatible server (dev only): **Versity Gateway** | Apache-2.0: image `versity/versitygw:v1.12.0` label `org.opencontainers.image.licenses=Apache-2.0`, and `LICENSE` at upstream tag `v1.12.0` (checked 2026-12-09) | local object storage in Docker Compose | Chosen over MinIO (AGPL-3.0). Run unmodified as a separate container; not bundled |
 | Supabase (Auth, Postgres, Storage) | platform components under various OSS licenses | hosted | Free tier limits and pausing; see free-tier constraints |
 | Gemini API | n/a | optional generation | Free-tier prompts/outputs may be used by Google to improve products; availability varies by region; check current terms |
 | Cohere API | n/a | optional reranking | **Trial keys are for non-production / non-commercial use** under Cohere's terms at time of writing; check current terms |
@@ -101,5 +111,5 @@ Per the owner's requirement, no model is downloaded until this table has its row
 ## 6. Obligations for NEXUS distributions
 
 - Source distribution (this repository): include `LICENSE` and `NOTICE`. Third-party code is pulled through package managers and not vendored, except shadcn/ui component sources (MIT), whose notice is kept.
-- Container images (from Phase 1): include each bundled package's license files and any Apache-2.0 `NOTICE` files, generated during the image build into `/licenses`.
+- Container images: the API image carries `/licenses/nexus/` (`LICENSE`, `NOTICE`) and `/licenses/python/<package>-<version>/` with every installed distribution's license and `NOTICE` files, plus `INDEX.tsv` (name, version, declared license). Generated at build time by `backend/docker/collect_licenses.py`; CI checks they are present. The base image (`python:3.12-slim`, Debian) keeps its own license files under `/usr/share/doc`.
 - Copyright headers in source files are not required by Apache-2.0 and will not be added to every file; `NOTICE` carries the project attribution.
