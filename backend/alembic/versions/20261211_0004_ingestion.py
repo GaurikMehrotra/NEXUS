@@ -121,7 +121,6 @@ def upgrade() -> None:
         $$
     """)
 
-
     # Stage-by-stage progress updates must not invalidate every cached authorization on each
     # step: only a change in whether a version is retrievable affects who can see what.
     op.execute("DROP TRIGGER document_versions_bump_acl_epoch ON nexus.document_versions")
