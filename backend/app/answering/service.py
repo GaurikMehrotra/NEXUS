@@ -14,6 +14,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.answering.generator import Generator, GeneratorError
+from app.answering.injection import detect, sanitize
 from app.answering.prompt import build_prompt
 from app.answering.validate import (
     Citation,
@@ -231,7 +232,7 @@ async def generate_answer(
     }
 
     if generator is None:
-        answer = {
+        answer: dict[str, Any] = {
             "mode": "evidence_only",
             "label": EVIDENCE_ONLY_LABEL,
             "statements": [],
@@ -304,7 +305,16 @@ async def generate_answer(
         return done(abstain("insufficient_evidence", **meta))
     if validated.conflicts and not validated.statements:
         return done(abstain("conflicting_evidence", **meta))
+    for statement in validated.statements:
+        statement.text = sanitize(statement.text)
+    for conflict in validated.conflicts:
+        conflict.summary = sanitize(conflict.summary)
+    validated.follow_ups = [sanitize(f) for f in validated.follow_ups]
     cites = _citations(validated, refs)
     answer = _build_answer(validated, views, cites)
+    flagged = {m: detect(r.text) for m, r in refs.items() if detect(r.text)}
+    if flagged:
+        # A signal for administrators, never a trust decision: the controls above hold regardless.
+        answer["security"] = {"flagged_passages": flagged}
     content = " ".join(s.text for s in validated.statements)
     return done(AnswerResult("generated", None, content, answer, cites, **meta))

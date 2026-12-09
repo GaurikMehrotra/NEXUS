@@ -174,3 +174,7 @@ Checks run on 2026-12-09 in the development container.
 Run by the assistant: ruff, mypy, 11 unit tests (validation, prompt) and 8 integration tests (answering, with a fake generator), 3 Vitest tests plus the sidebar tests, tsc, eslint. All passed at the time of writing.
 
 Not run: full backend/frontend suites, Playwright, any real model provider. The Gemini and OpenAI-compatible adapters are written against the providers' documented request shapes but have never called a real endpoint. Streaming: adapters are non-streaming, so SSE carries status events and then the validated final answer; no unvalidated text is ever shown. A database transaction is held open while the model runs (bounded by `NEXUS_GENERATOR_TIMEOUT_SECONDS`).
+
+## Phase 7 evidence (security hardening)
+
+Run by the assistant: ruff, mypy, `python -m app.evaluation.injection` → "Server-side controls held on 14/14 fixtures (100%)" (deterministic controls only; see security-review.md for scope), unit tests for injection and AZ traceability, 4 integration tests for rate limits, budgets, end-to-end injection and cache isolation. Not run: full suites, CI for this branch, any live model.

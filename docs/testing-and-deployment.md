@@ -23,3 +23,13 @@ alembic upgrade head
 ## Generation (Phase 6)
 
 Leave `NEXUS_GENERATOR_PROVIDER=none` for evidence-only answers. For a real model set provider, model, and key (gemini) or base URL (openai_compatible), then ask a question in the Ask page. Model output quality and the cost fields are only verifiable with a real provider.
+
+## Security checks (Phase 7)
+
+```bash
+cd backend
+python -m app.evaluation.injection      # expect: held on 14/14 fixtures (100%)
+pytest tests/unit/test_injection.py tests/unit/test_az_traceability.py tests/integration/test_abuse_controls.py
+```
+
+Tune with `NEXUS_RATE_LIMIT_*` and `NEXUS_BUDGET_*` (0 disables). Tests that exceed limits reset the in-process limiter themselves.
