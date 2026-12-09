@@ -194,3 +194,7 @@ Run by the assistant: `pnpm build`, then `playwright test e2e/scenarios.spec.ts 
 ## Phase 11 evidence (evaluation)
 
 Run by the assistant: `test_golden_v2.py` and `test_evaluation.py` (4 passed), ruff, mypy. Published numbers are in `docs/evaluation-report.md` (BM25 only). Not run: any model-dependent metric, Vitest/tsc after the one-line dataset change in the evaluation screen's API call (type-only impact expected: none).
+
+## Phase 12 evidence (deployment preparation)
+
+Run by the assistant: ruff check/format for `scripts/` (new `smoke.py`, `seed_demo.py`), mypy, four web searches to verify free-tier figures (recorded and dated in `free-tier-constraints.md`). **Not run**: any deployment, `seed_demo.py` or `smoke.py` against a live API, `render.yaml` in Render, Supabase role provisioning or migration against Supabase. The scripts were checked for lint only.
