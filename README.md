@@ -2,7 +2,7 @@
 
 **Enterprise Knowledge Intelligence Platform** — permission-aware search and grounded answers over an organization's documents, with exact citations, abstention when evidence is insufficient, and tenant isolation enforced outside the AI.
 
-> **Status: Phase 1 (foundations).** The application runs locally with real health checks, but has **no product features yet**: sign-in, documents, retrieval and answers arrive in later phases and are shown as unavailable in the UI. See [docs/STATUS.md](docs/STATUS.md).
+> **Status: Phase 3 (documents and access control).** The application runs locally with sign-in, organizations, members, groups, document upload and storage, collections, versioning and a permission-aware access engine. Documents are stored but **not yet processed or searchable**: ingestion (Phase 4), retrieval (Phase 5) and answers (Phase 6) are shown as unavailable in the UI. See [docs/STATUS.md](docs/STATUS.md).
 
 ## What NEXUS is designed to do
 

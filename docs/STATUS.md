@@ -6,8 +6,8 @@ Last updated: 2026-12-09
 |---|---|---|---|
 | 0 | Discovery and architecture | **Approved, merged** | [PR #1](https://github.com/GaurikMehrotra/NEXUS/pull/1) |
 | 1 | Infrastructure and foundations | **Approved, merged** | [PR #2](https://github.com/GaurikMehrotra/NEXUS/pull/2) |
-| 2 | Authentication and multi-tenancy | **In review** | `phase-2/auth-multitenancy` |
-| 3 | Document management and access control | Not started | — |
+| 2 | Authentication and multi-tenancy | **Approved, merged** | [PR #3](https://github.com/GaurikMehrotra/NEXUS/pull/3) |
+| 3 | Document management and access control | **In review** | `phase-3/documents-access` |
 | 4 | Ingestion pipeline | Not started | — |
 | 5 | Retrieval engine | Not started | — |
 | 6 | Grounded answering | Not started | — |
@@ -18,7 +18,31 @@ Last updated: 2026-12-09
 | 11 | Evaluation and optimization | Not started | — |
 | 12 | Deployment and launch | Not started | — |
 
-The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups and an audit log. **It has no document, retrieval or answer features yet** (Phases 3–6). Nothing is deployed.
+The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are stored and listed but **not yet processed**: ingestion, retrieval and answers arrive in Phases 4–6. Nothing is deployed.
+
+## Phase 3 evidence
+
+Checks run on 2026-12-09 in the development container against real PostgreSQL 17, Qdrant and versitygw; CI results are on the pull request.
+
+| Criterion | Evidence |
+|---|---|
+| Upload validation | `tests/unit/test_upload_validation.py` (42): magic bytes, DOCX structure, macro-enabled formats, legacy OLE, encrypted and bomb-like archives, mislabelled extensions, binary text. `test_documents_api.py` (28): size limit enforced while streaming, filename sanitized, SHA-256, duplicate warning listing only visible documents and explicit override |
+| Private storage, signed URLs (AZ-19) | Server-generated keys `orgs/{org}/documents/{doc}/v{n}-{id}`; objects deleted if the transaction fails; download URLs expire (tested against the real S3 store with a short TTL) and are capped at 300 s; every download audited with `via_elevation` |
+| Collections and documents | CRUD, archive/restore, rename, tags, classification, move, permanent delete (tombstone + `purge_document` job, executed in Phase 4); ETag/`If-Match` |
+| Versioning | New versions queue an `ingest_version` job in the same transaction; `current_version_id` stays null until Phase 4 completes processing; non-current versions limited to managers and the uploader |
+| Access engine in SQL | `test_access_engine.py` (53): every rule and precedence step of `document_decision`, wrappers, `authorized_versions`, `acl_epoch` triggers, constraints and RLS |
+| AZ-05 to AZ-09, AZ-15, AZ-17 | Admin-is-not-reader, elevation (explicit, expiring, revocable, audited), deny precedence, restricted inheritance, self-grant guard (readable set compared before and after the change in the same transaction), viewer restriction: `test_access_api.py` (24) and `test_documents_isolation.py` (6) |
+| `acl_epoch` | Bumped by row-level triggers on grants, elevations, memberships, group members, documents and version status, in the same transaction (tested per trigger) |
+| Backend gates | `ruff`, `ruff format --check`, `mypy --strict`, `alembic check`, OpenAPI current: clean. `pytest`: **370 passed**, coverage **95 %** (gate 90 %) |
+| Frontend gates | `pnpm lint` (0 warnings), `tsc`, `pnpm test`: **109** tests, `pnpm build`, `pnpm audit`: clean. Playwright mocked: **50** (documents list/detail/collections with overflow checks at phone and desktop widths, upload with duplicate override). Full stack against the real API: upload, list, detail, archive (`documents.fullstack.spec.ts`) |
+
+Found by the full-stack test and fixed: a render loop on the documents page (TanStack Table reset its page index on every render, freezing navigation) and uploads sent before the target collection had loaded.
+
+### Not verified in Phase 3
+
+- Processing status stays `queued`: nothing consumes the ingest job until Phase 4, and the UI says so.
+- Permanent delete only tombstones and enqueues the purge; objects, chunks and vectors are removed by the Phase 4 purge job.
+- Playwright layout checks cover a 412 px phone and a desktop viewport in Chromium only.
 
 ## Phase 2 evidence
 

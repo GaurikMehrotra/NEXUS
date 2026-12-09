@@ -39,6 +39,8 @@ export interface ProblemBody {
   detail?: string;
   request_id?: string;
   errors?: Array<{ loc?: string[]; msg?: string }>;
+  /** Extension members some problems carry (e.g. the duplicates of a refused upload). */
+  duplicates?: Array<{ document_id: string; title: string }>;
 }
 
 /** The API refused the request with a problem document. */
@@ -47,6 +49,7 @@ export class ApiProblemError extends ApiResponseError {
   readonly type: string;
   readonly detail: string;
   readonly fieldErrors: Array<{ loc?: string[]; msg?: string }>;
+  readonly duplicates: Array<{ document_id: string; title: string }>;
 
   constructor(status: number, requestId: string | null, body: ProblemBody | undefined) {
     super(status, requestId);
@@ -54,6 +57,7 @@ export class ApiProblemError extends ApiResponseError {
     this.type = (body?.type ?? "").replace(/^nexus:errors\//, "");
     this.detail = body?.detail ?? body?.title ?? `The request failed (HTTP ${status}).`;
     this.fieldErrors = body?.errors ?? [];
+    this.duplicates = body?.duplicates ?? [];
     this.message = this.detail;
   }
 }
@@ -68,6 +72,16 @@ let onUnauthorized: () => void = () => {};
 export function configureApiAuth(source: TokenSource, unauthorized: () => void) {
   tokenSource = source;
   onUnauthorized = unauthorized;
+}
+
+/** The current bearer token, for requests that cannot go through the typed client (uploads). */
+export async function currentAccessToken(): Promise<string | null> {
+  return tokenSource();
+}
+
+/** Signals "the session is over" for requests made outside the typed client. */
+export function reportUnauthorized() {
+  onUnauthorized();
 }
 
 const authMiddleware: Middleware = {

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, func, select, text, tuple_
 from sqlalchemy.exc import IntegrityError
 
+from app.access.engine import self_grant_guard
 from app.api.common import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -323,19 +324,19 @@ async def update_member(
             "status": target.status.value,
             "department_id": str(target.department_id) if target.department_id else None,
         }
-        for field, value in changes.items():
-            setattr(target, field, value)
         if not changes:
             return _member_out(target, target_user, full=True)
-        target.updated_at = _now()
         try:
-            await ctx.session.flush()
+            async with self_grant_guard(ctx):
+                for field, value in changes.items():
+                    setattr(target, field, value)
+                target.updated_at = _now()
+                await ctx.session.flush()
         except IntegrityError as exc:
             if violated_constraint(exc) == "memberships_department_fkey":
                 raise ProblemError(422, "The department does not exist.") from exc
             raise
         await _keep_an_owner(ctx)
-        await ctx.bump_acl_epoch()
         after = {
             "role": target.role.value,
             "status": target.status.value,
@@ -374,7 +375,6 @@ async def remove_member(
             raise forbidden("Only an owner can remove an owner.")
         await ctx.session.delete(target)
         await _keep_an_owner(ctx)
-        await ctx.bump_acl_epoch()
         await audit.record(
             ctx.session,
             org_id=org_id,
@@ -937,14 +937,16 @@ async def add_group_member(
 ) -> Response:
     async with org_transaction(request, user, org_id, Capability.ADMIN) as ctx:
         await _group(ctx, group_id)
-        await _target_membership(ctx, membership_id)
+        _, target_user = await _target_membership(ctx, membership_id)
         exists = await ctx.session.get(GroupMember, (group_id, membership_id))
         if exists is None:
-            ctx.session.add(
-                GroupMember(org_id=org_id, group_id=group_id, membership_id=membership_id)
-            )
-            await ctx.session.flush()
-            await ctx.bump_acl_epoch()
+            # Adding yourself (or a department change) to something that opens content
+            # you could not read is the self-grant the elevation flow exists for (AZ-15).
+            async with self_grant_guard(ctx):
+                ctx.session.add(
+                    GroupMember(org_id=org_id, group_id=group_id, membership_id=membership_id)
+                )
+                await ctx.session.flush()
             await audit.record(
                 ctx.session,
                 org_id=org_id,
@@ -952,7 +954,7 @@ async def add_group_member(
                 action="group.member_added",
                 target_type="group",
                 target_id=group_id,
-                metadata={"membership_id": membership_id},
+                metadata={"membership_id": membership_id, "user_id": target_user.id},
             )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -975,7 +977,6 @@ async def remove_group_member(
         )
         if result.rowcount == 0:  # type: ignore[attr-defined]
             raise not_found("group member")
-        await ctx.bump_acl_epoch()
         await audit.record(
             ctx.session,
             org_id=org_id,

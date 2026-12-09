@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -23,12 +24,13 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     MetaData,
+    SmallInteger,
     Text,
     UniqueConstraint,
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ENUM, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -65,6 +67,67 @@ class AuditDecision(enum.StrEnum):
     NOT_APPLICABLE = "not_applicable"
 
 
+class Classification(enum.StrEnum):
+    PUBLIC = "public"
+    INTERNAL = "internal"
+    CONFIDENTIAL = "confidential"
+    RESTRICTED = "restricted"
+
+
+class DocumentLifecycle(enum.StrEnum):
+    ACTIVE = "active"
+    ARCHIVED = "archived"
+    DELETING = "deleting"
+    DELETED = "deleted"
+
+
+class DocFormat(enum.StrEnum):
+    PDF = "pdf"
+    DOCX = "docx"
+    HTML = "html"
+    MARKDOWN = "markdown"
+    CSV = "csv"
+
+
+class ProcessingStatus(enum.StrEnum):
+    UPLOADED = "uploaded"
+    QUEUED = "queued"
+    EXTRACTING = "extracting"
+    CHUNKING = "chunking"
+    EMBEDDING = "embedding"
+    INDEXING = "indexing"
+    VERIFYING = "verifying"
+    COMPLETED = "completed"
+    PARTIALLY_PROCESSED = "partially_processed"
+    FAILED = "failed"
+
+
+class PrincipalType(enum.StrEnum):
+    USER = "user"
+    GROUP = "group"
+    DEPARTMENT = "department"
+    ROLE = "role"
+
+
+class Permission(enum.StrEnum):
+    READ = "read"
+    CONTRIBUTE = "contribute"
+    MANAGE = "manage"
+
+
+class GrantEffect(enum.StrEnum):
+    ALLOW = "allow"
+    DENY = "deny"
+
+
+class JobStatus(enum.StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    DEAD = "dead"
+
+
 def _pg_enum(cls: type[enum.StrEnum], name: str) -> ENUM:
     return ENUM(
         cls,
@@ -78,6 +141,14 @@ def _pg_enum(cls: type[enum.StrEnum], name: str) -> ENUM:
 ORG_ROLE = _pg_enum(OrgRole, "org_role")
 MEMBERSHIP_STATUS = _pg_enum(MembershipStatus, "membership_status")
 AUDIT_DECISION = _pg_enum(AuditDecision, "audit_decision")
+CLASSIFICATION = _pg_enum(Classification, "classification")
+DOCUMENT_LIFECYCLE = _pg_enum(DocumentLifecycle, "document_lifecycle")
+DOC_FORMAT = _pg_enum(DocFormat, "doc_format")
+PROCESSING_STATUS = _pg_enum(ProcessingStatus, "processing_status")
+PRINCIPAL_TYPE = _pg_enum(PrincipalType, "principal_type")
+PERMISSION = _pg_enum(Permission, "permission")
+GRANT_EFFECT = _pg_enum(GrantEffect, "grant_effect")
+JOB_STATUS = _pg_enum(JobStatus, "job_status")
 
 
 def _created() -> Mapped[datetime]:
@@ -264,3 +335,254 @@ class IdempotencyKey(Base):
     status_code: Mapped[int | None] = mapped_column(Integer)
     response: Mapped[dict[str, Any] | None]
     created_at: Mapped[datetime] = _created()
+
+
+class Collection(Base):
+    __tablename__ = "collections"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id", name="collections_org_id_id_key"),
+        Index(
+            "collections_org_name_key",
+            "org_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("archived_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    name: Mapped[str]
+    description: Mapped[str] = mapped_column(server_default=text("''"))
+    default_classification: Mapped[Classification] = mapped_column(
+        CLASSIFICATION, server_default=text("'internal'::nexus.classification")
+    )
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _created()
+    archived_at: Mapped[datetime | None]
+
+
+class Document(Base):
+    __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id", name="documents_org_id_id_key"),
+        ForeignKeyConstraint(
+            ["org_id", "collection_id"],
+            ["collections.org_id", "collections.id"],
+            name="documents_collection_fkey",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "current_version_id"],
+            ["document_versions.org_id", "document_versions.id"],
+            name="documents_current_version_org_fkey",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        ForeignKeyConstraint(
+            ["current_version_id", "id"],
+            ["document_versions.id", "document_versions.document_id"],
+            name="documents_current_version_same_document_fkey",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        Index("documents_org_collection_idx", "org_id", "collection_id"),
+        Index("documents_org_lifecycle_idx", "org_id", "lifecycle_status"),
+        Index("documents_tags_idx", "tags", postgresql_using="gin"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    collection_id: Mapped[UUID]
+    owner_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str]
+    classification: Mapped[Classification] = mapped_column(CLASSIFICATION)
+    inherit_collection_acl: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    lifecycle_status: Mapped[DocumentLifecycle] = mapped_column(
+        DOCUMENT_LIFECYCLE, server_default=text("'active'::nexus.document_lifecycle")
+    )
+    current_version_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _created()
+    archived_at: Mapped[datetime | None]
+    deleted_at: Mapped[datetime | None]
+
+
+class DocumentVersion(Base):
+    __tablename__ = "document_versions"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id", name="document_versions_org_id_id_key"),
+        UniqueConstraint("id", "document_id", name="document_versions_id_document_key"),
+        UniqueConstraint("document_id", "version_no", name="document_versions_document_no_key"),
+        ForeignKeyConstraint(
+            ["org_id", "document_id"],
+            ["documents.org_id", "documents.id"],
+            name="document_versions_document_fkey",
+            deferrable=True,
+            initially="DEFERRED",
+            use_alter=True,
+        ),
+        Index("document_versions_org_sha256_idx", "org_id", "sha256"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    document_id: Mapped[UUID]
+    version_no: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str]
+    original_filename: Mapped[str]
+    detected_format: Mapped[DocFormat] = mapped_column(DOC_FORMAT)
+    detected_mime: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[bytes]
+    processing_status: Mapped[ProcessingStatus] = mapped_column(
+        PROCESSING_STATUS, server_default=text("'uploaded'::nexus.processing_status")
+    )
+    error_code: Mapped[str | None]
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    extraction_meta: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    chunking_config: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    embedding_model: Mapped[str | None]
+    uploaded_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    completed_at: Mapped[datetime | None]
+
+
+class AccessGrant(Base):
+    __tablename__ = "access_grants"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id", name="access_grants_org_id_id_key"),
+        ForeignKeyConstraint(
+            ["org_id", "collection_id"],
+            ["collections.org_id", "collections.id"],
+            name="access_grants_collection_fkey",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "document_id"],
+            ["documents.org_id", "documents.id"],
+            name="access_grants_document_fkey",
+        ),
+        Index(
+            "access_grants_document_idx",
+            "org_id",
+            "document_id",
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+        Index(
+            "access_grants_collection_idx",
+            "org_id",
+            "collection_id",
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+        Index("access_grants_principal_idx", "org_id", "principal_type", "principal_id"),
+        Index(
+            "access_grants_active_principal_key",
+            "org_id",
+            func.coalesce(text("collection_id"), text("document_id")),
+            "principal_type",
+            "principal_id",
+            "permission",
+            "effect",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL AND principal_type <> 'role'"),
+        ),
+        Index(
+            "access_grants_active_role_key",
+            "org_id",
+            func.coalesce(text("collection_id"), text("document_id")),
+            "principal_role",
+            "permission",
+            "effect",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL AND principal_type = 'role'"),
+        ),
+        CheckConstraint(
+            "(collection_id IS NULL) <> (document_id IS NULL)", "access_grants_one_resource"
+        ),
+        CheckConstraint(
+            "(revoked_at IS NULL) = (revoked_by IS NULL)", "access_grants_revocation_pair"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    collection_id: Mapped[UUID | None]
+    document_id: Mapped[UUID | None]
+    principal_type: Mapped[PrincipalType] = mapped_column(PRINCIPAL_TYPE)
+    principal_id: Mapped[UUID | None]
+    principal_role: Mapped[OrgRole | None] = mapped_column(ORG_ROLE)
+    permission: Mapped[Permission] = mapped_column(PERMISSION)
+    effect: Mapped[GrantEffect] = mapped_column(GRANT_EFFECT)
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    revoked_at: Mapped[datetime | None]
+    revoked_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class AccessElevation(Base):
+    __tablename__ = "access_elevations"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id", name="access_elevations_org_id_id_key"),
+        ForeignKeyConstraint(
+            ["org_id", "collection_id"],
+            ["collections.org_id", "collections.id"],
+            name="access_elevations_collection_fkey",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "document_id"],
+            ["documents.org_id", "documents.id"],
+            name="access_elevations_document_fkey",
+        ),
+        Index(
+            "access_elevations_user_idx",
+            "org_id",
+            "user_id",
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+        CheckConstraint(
+            "(collection_id IS NULL) <> (document_id IS NULL)", "access_elevations_one_resource"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    collection_id: Mapped[UUID | None]
+    document_id: Mapped[UUID | None]
+    reason: Mapped[str]
+    granted_at: Mapped[datetime] = _created()
+    expires_at: Mapped[datetime]
+    revoked_at: Mapped[datetime | None]
+    revoked_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    expiry_recorded: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="jobs_idempotency_key_key"),
+        Index(
+            "jobs_claim_idx", "priority", "run_after", postgresql_where=text("status = 'queued'")
+        ),
+        Index("jobs_lease_idx", "lease_expires_at", postgresql_where=text("status = 'running'")),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID | None] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    kind: Mapped[str]
+    payload: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    status: Mapped[JobStatus] = mapped_column(
+        JOB_STATUS, server_default=text("'queued'::nexus.job_status")
+    )
+    priority: Mapped[int] = mapped_column(SmallInteger, server_default=text("100"))
+    attempts: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    max_attempts: Mapped[int] = mapped_column(Integer, server_default=text("5"))
+    run_after: Mapped[datetime] = _created()
+    lease_owner: Mapped[str | None]
+    lease_expires_at: Mapped[datetime | None]
+    idempotency_key: Mapped[str | None]
+    last_error: Mapped[str | None]
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _created()
+    finished_at: Mapped[datetime | None]

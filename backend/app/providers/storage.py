@@ -7,11 +7,14 @@ and signed URLs arrive in Phase 3; Phase 1 needs only connectivity checks.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
+from urllib.parse import quote
 
 import boto3
 from anyio import to_thread
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from app.core.settings import Settings
 
@@ -22,6 +25,17 @@ if TYPE_CHECKING:
 class ObjectStorage(Protocol):
     async def check(self) -> None:
         """Raise if the configured bucket is not reachable with our credentials."""
+
+    async def put(self, key: str, path: Path, *, content_type: str) -> None:
+        """Store the file at ``path`` under ``key`` (private; never public-read)."""
+
+    async def exists(self, key: str) -> bool: ...
+
+    async def delete(self, key: str) -> None:
+        """Delete ``key``; deleting a missing object is not an error."""
+
+    def signed_get_url(self, key: str, *, filename: str, expires_in: int) -> str:
+        """A time-limited GET URL for ``key`` that downloads as ``filename``."""
 
     async def close(self) -> None: ...
 
@@ -47,6 +61,43 @@ class S3Storage:
 
     async def check(self) -> None:
         await to_thread.run_sync(lambda: self._client.head_bucket(Bucket=self._bucket))
+
+    async def put(self, key: str, path: Path, *, content_type: str) -> None:
+        def upload() -> None:
+            with path.open("rb") as handle:
+                self._client.put_object(
+                    Bucket=self._bucket, Key=key, Body=handle, ContentType=content_type
+                )
+
+        await to_thread.run_sync(upload)
+
+    async def exists(self, key: str) -> bool:
+        def head() -> bool:
+            try:
+                self._client.head_object(Bucket=self._bucket, Key=key)
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
+                    return False
+                raise
+            return True
+
+        return await to_thread.run_sync(head)
+
+    async def delete(self, key: str) -> None:
+        await to_thread.run_sync(lambda: self._client.delete_object(Bucket=self._bucket, Key=key))
+
+    def signed_get_url(self, key: str, *, filename: str, expires_in: int) -> str:
+        disposition = f"attachment; filename*=UTF-8''{quote(filename, safe='')}"
+        return self._client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": self._bucket,
+                "Key": key,
+                "ResponseContentDisposition": disposition,
+                "ResponseContentType": "application/octet-stream",
+            },
+            ExpiresIn=expires_in,
+        )
 
     async def close(self) -> None:
         await to_thread.run_sync(self._client.close)
