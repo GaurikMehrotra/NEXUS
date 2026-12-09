@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from tests.conftest import TEST_DB, TEST_MIGRATION_DB, TEST_SUPERUSER_DB
+from app.main import create_app
+from tests.conftest import TEST_DB, TEST_MIGRATION_DB, TEST_SUPERUSER_DB, make_settings
+from tests.integration.harness import World, world_for
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -70,3 +72,9 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if "tests/integration" in str(item.path):
             item.add_marker(pytest.mark.integration)
+
+
+@pytest.fixture
+async def world() -> AsyncIterator[World]:
+    async for w in world_for(create_app(make_settings())):
+        yield w

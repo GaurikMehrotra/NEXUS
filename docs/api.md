@@ -64,9 +64,25 @@ Status: **Phase 0 — approved design, not yet implemented.** The OpenAPI docume
 | GET/POST | `/orgs/{org_id}/groups` | admin | groups |
 | PATCH/DELETE | `/orgs/{org_id}/groups/{id}` | admin | |
 | PUT/DELETE | `/orgs/{org_id}/groups/{id}/members/{membership_id}` | admin | group membership |
-| GET | `/orgs/{org_id}/audit-events` | admin | filtered audit log |
+| GET | `/orgs/{org_id}/groups/{id}/members` | admin | members of a group |
+| GET | `/orgs/{org_id}/audit-events` | admin | audit log, newest first; filters `action` (exact, or prefix when it ends in `.`), `actor_user_id`, `target_id`, `since`, `until`; cursor-paginated |
 
 Sign-up, sign-in, email verification and password reset are performed by the frontend directly with Supabase Auth; the backend only verifies tokens and provisions the `users` row on first request.
+
+Behaviour worth knowing (all covered by tests):
+
+- A member of another organization, a suspended member and a nonexistent organization all get the same `404` (AZ-01, AZ-16); an active member without the capability gets `403`. Unverified emails get `403 email-not-verified` on organization endpoints and when accepting invitations.
+- `POST /orgs/{id}/invitations` requires `Idempotency-Key`. The token is returned **once** (`token`, and `accept_url` with the token in the URL *fragment*); only its SHA-256 is stored, so an idempotent replay returns `token: null`. Per-organization limit: `NEXUS_INVITATIONS_PER_ORG_PER_HOUR` (429 with `Retry-After`).
+- Accept failures: unknown or malformed token `404 invitation-not-found`; revoked, used or expired `410`; wrong account `403 invitation-email-mismatch`; already a member `409`.
+- Removing, demoting or suspending the last active owner (including by leaving) is `409 last-owner`. Concurrent conflicting changes that the database aborts (deadlock, serialization failure) return `409 concurrent-update` with `Retry-After: 1`.
+- Admins cannot change owners or grant ownership; invitations can never grant `owner`.
+
+#### Development sign-in (`NEXUS_AUTH_MODE=dev`)
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/auth/dev/token` | none | `{email, display_name?, email_verified?}` → a short-lived token signed by an in-memory key; **only registered when `NEXUS_ENV` is `development` or `test` and the auth mode is `dev`** (startup refuses dev auth in production) |
+
 
 ### 2.3 Collections, documents, access [P3]
 

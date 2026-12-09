@@ -8,12 +8,19 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import BaseModel
+from sqlalchemy.exc import DBAPIError
 
 from app.core.errors import ProblemError
 from app.main import create_app
 from tests.conftest import client_for, make_settings
 
 HEX_ID = re.compile(r"[0-9a-f]{32}")
+
+
+class _DriverError(Exception):
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__(f"driver error {sqlstate}")
+        self.sqlstate = sqlstate
 
 
 class Body(BaseModel):
@@ -31,6 +38,10 @@ def app_with_test_routes() -> FastAPI:
     @app.post("/echo")
     async def echo(body: Body) -> Body:
         return body
+
+    @app.get("/db/{sqlstate}")
+    async def db_failure(sqlstate: str) -> None:
+        raise DBAPIError("SELECT 1", {}, _DriverError(sqlstate))
 
     @app.get("/teapot")
     async def teapot() -> None:
@@ -140,4 +151,27 @@ async def test_meta_reports_unimplemented_features_honestly(client: httpx.AsyncC
     body = (await client.get("/api/v1/meta")).json()
     assert body["name"] == "nexus"
     assert body["environment"] == "test"
-    assert set(body["features"].values()) == {False}
+    assert body["features"] == {
+        "authentication": True,  # Phase 2
+        "documents": False,
+        "retrieval": False,
+        "generation": False,
+        "reranking": False,
+    }
+
+
+@pytest.mark.parametrize("sqlstate", ["40001", "40P01"])
+async def test_concurrent_update_conflicts_are_retryable_409(
+    test_client: httpx.AsyncClient, sqlstate: str
+) -> None:
+    response = await test_client.get(f"/db/{sqlstate}")
+    assert response.status_code == 409
+    assert response.headers["retry-after"] == "1"
+    assert response.json()["type"] == "nexus:errors/concurrent-update"
+
+
+async def test_other_database_errors_are_opaque_500s(test_client: httpx.AsyncClient) -> None:
+    response = await test_client.get("/db/23505")
+    assert response.status_code == 500
+    assert "23505" not in response.text
+    assert "SELECT" not in response.text

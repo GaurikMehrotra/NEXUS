@@ -6,6 +6,7 @@ import { ThemeProvider } from "next-themes";
 import { useState, type ReactNode } from "react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider } from "@/features/auth/auth-provider";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -17,10 +18,12 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        {/* Animations follow the user's reduced-motion preference. */}
-        <MotionConfig reducedMotion="user">
-          <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
-        </MotionConfig>
+        <AuthProvider>
+          {/* Animations follow the user's reduced-motion preference. */}
+          <MotionConfig reducedMotion="user">
+            <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+          </MotionConfig>
+        </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

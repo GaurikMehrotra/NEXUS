@@ -9,6 +9,14 @@ import { fetchMock } from "./fetch-mock";
 // stub must be installed before any application module is imported.
 vi.stubGlobal("fetch", fetchMock);
 
+// Next's router needs the app router context; tests assert navigation via these stubs.
+export const routerMock = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() };
+vi.mock("next/navigation", () => ({
+  useRouter: () => routerMock,
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 // jsdom lacks these browser APIs; Radix and next-themes touch them.
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>
@@ -33,4 +41,6 @@ globalThis.ResizeObserver ??= NoopResizeObserver;
 afterEach(() => {
   cleanup();
   fetchMock.mockReset();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
 });

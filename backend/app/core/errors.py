@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.context import current_request_id
@@ -27,6 +28,7 @@ _TYPES_BY_STATUS = {
     404: "not-found",
     405: "method-not-allowed",
     409: "conflict",
+    410: "gone",
     412: "precondition-failed",
     413: "payload-too-large",
     415: "unsupported-media-type",
@@ -128,7 +130,36 @@ async def _handle_validation(_request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+# PostgreSQL reports these when concurrent transactions collide; retrying is safe.
+_RETRYABLE_SQLSTATES = frozenset({"40001", "40P01"})  # serialization failure, deadlock
+
+
+def _sqlstate(exc: DBAPIError) -> str | None:
+    current: BaseException | None = exc.orig
+    for _ in range(5):
+        if current is None:
+            return None
+        code = getattr(current, "sqlstate", None)
+        if isinstance(code, str):
+            return code
+        current = current.__cause__
+    return None
+
+
+async def _handle_database(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, DBAPIError)
+    if _sqlstate(exc) in _RETRYABLE_SQLSTATES:
+        return problem_response(
+            409,
+            "The request conflicted with a concurrent change. Try again.",
+            type_="concurrent-update",
+            headers={"Retry-After": "1"},
+        )
+    raise exc  # everything else is a 500 from the request-context middleware
+
+
 def register_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(DBAPIError, _handle_database)
     app.add_exception_handler(ProblemError, _handle_problem)
     app.add_exception_handler(StarletteHTTPException, _handle_http)
     app.add_exception_handler(RequestValidationError, _handle_validation)

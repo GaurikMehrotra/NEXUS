@@ -64,16 +64,16 @@ Each criterion is verified by a command whose output is checked.
 
 ### Acceptance criteria
 
-- [ ] JWT verification per ADR-006, with tests for: valid token, expired, not-yet-valid, wrong issuer, wrong audience, bad signature, `alg=none`, algorithm confusion, unknown `kid`.
-- [ ] Startup refuses dev auth in production (test).
-- [ ] Users are provisioned on first request; profile read/update works.
-- [ ] Organizations: create (creator becomes owner), read, update; switch between organizations in the UI.
-- [ ] Memberships: list, change role, suspend/reactivate, remove, leave; "at least one active owner" enforced (test).
-- [ ] Invitations: create, list, revoke, accept (token hashed at rest, single use, expiry, email must match) with tests for each failure case.
-- [ ] Departments and groups CRUD with group membership.
-- [ ] RLS policies on every tenant table; **AZ-01, AZ-02, AZ-16, AZ-20** pass.
-- [ ] Audit events written for login (first request per session), membership, invitation and organization changes; `audit_events` is append-only for `nexus_app` (privilege test).
-- [ ] Frontend: sign-up, sign-in, sign-out, email verification, password reset pages wired to Supabase Auth (verified against a real Supabase project when network access allows; until then marked as such in STATUS.md); protected routes; organization switcher; members, invitations, groups and departments screens.
+- [x] JWT verification per ADR-006, with tests for: valid token, expired, not-yet-valid, wrong issuer, wrong audience, bad signature, `alg=none`, algorithm confusion, unknown `kid`.
+- [x] Startup refuses dev auth in production (test).
+- [x] Users are provisioned on first request; profile read/update works.
+- [x] Organizations: create (creator becomes owner), read, update; switch between organizations in the UI.
+- [x] Memberships: list, change role, suspend/reactivate, remove, leave; "at least one active owner" enforced (test).
+- [x] Invitations: create, list, revoke, accept (token hashed at rest, single use, expiry, email must match) with tests for each failure case.
+- [x] Departments and groups CRUD with group membership.
+- [x] RLS policies on every tenant table; **AZ-01, AZ-02, AZ-16, AZ-20** pass.
+- [x] Audit events written for login (first request per session), membership, invitation and organization changes; `audit_events` is append-only for `nexus_app` (privilege test).
+- [x] Frontend: sign-up, sign-in, sign-out, email verification, password reset pages wired to Supabase Auth (**not verified against a real Supabase project**: the Supabase client paths are unit-tested with a faked client and the whole flow runs end to end with development sign-in; see STATUS.md); protected routes; organization switcher; members, invitations, groups and departments screens.
 
 ---
 
