@@ -9,7 +9,7 @@ Last updated: 2026-12-09
 | 2 | Authentication and multi-tenancy | **Approved, merged** | [PR #3](https://github.com/GaurikMehrotra/NEXUS/pull/3) |
 | 3 | Document management and access control | **Approved, merged** | [PR #4](https://github.com/GaurikMehrotra/NEXUS/pull/4) |
 | 4 | Ingestion pipeline | **In review** (embedding model awaiting owner approval) | `phase-4/ingestion` |
-| 5 | Retrieval engine | Not started | — |
+| 5 | Retrieval engine | **In progress** (BM25 complete; model strategies pending embedding approval); stacked on PR #5 | `phase-5/retrieval` |
 | 6 | Grounded answering | Not started | — |
 | 7 | Security hardening | Not started | — |
 | 8 | Enterprise administration | Not started | — |
@@ -19,6 +19,25 @@ Last updated: 2026-12-09
 | 12 | Deployment and launch | Not started | — |
 
 The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are extracted, chunked and keyword-indexed by a background worker (status `partially_processed`; `completed` once an embedding model is approved and enabled). Retrieval and answers arrive in Phases 5–6. Nothing is deployed.
+
+## Phase 5 evidence (in progress)
+
+| Criterion | Evidence |
+|---|---|
+| BM25 exactness | `test_retrieval.py::test_bm25_matches_the_reference_implementation`: SQL scores equal a pure-Python reference within 1e-9 on real postings and the real analyzer (including repeated terms and stop-word-only queries) |
+| T-08 | an unreadable restricted document with every query term does not change a member's scores or results |
+| Authorization | revocation is effective on the very next request; cross-tenant search is 404; archived documents and unfinished versions are not served; candidate revalidation equals the full authorized set; reranker input contains only revalidated text (test doubles) |
+| Fusion and filters | RRF unit tests with hand-computed values; collection, document, tag and classification filters; deduplication of identical passages; admin-only parameter overrides with validated ranges |
+| Traces | no text stored; filtered to the viewer on read; other members get 404 |
+| Evaluation | 40-question golden set over the fictional Acme corpus (32 answerable incl. 6 paraphrases, 4 unanswerable, 4 restricted); metrics Recall@k, Precision@k, MRR, nDCG@k, leaks; BM25 baseline at k=5: Recall 0.906, MRR 0.906, nDCG 0.906, Precision 0.472, 0 leaks; stored runs and a comparison page |
+| Measurements | [free-tier-constraints.md](free-tier-constraints.md#measured-retrieval-costs-phase-5) |
+
+### Not verified / open in Phase 5
+
+- **`dense`, `hybrid` and `hybrid_rerank` are not operational**: no embedding model or reranker is installed (awaiting approval, see Phase 4). They are implemented against interfaces and exercised only with test doubles; the evaluation reports them as unavailable. No vector or hybrid result has been measured.
+- The authorized-set cost (about 0.15 ms per document) dominates latency at 10 000 documents.
+- Per-organization retrieval configuration and the side-by-side compare endpoint are not built.
+- The golden set is small and lexically friendly; its BM25 numbers are a baseline, not a quality claim.
 
 ## Phase 4 evidence
 

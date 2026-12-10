@@ -25,6 +25,7 @@ describe("SidebarNav", () => {
     const links = screen.getAllByRole("link").filter((el) => el.tagName === "A");
     // (a non-admin sees no admin-only items)
     expect(links.map((el) => el.textContent)).toEqual([
+      "Search",
       "Documents",
       "Collections",
       "Members",

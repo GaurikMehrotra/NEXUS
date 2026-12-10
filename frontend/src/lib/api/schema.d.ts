@@ -651,6 +651,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/evaluations/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_v1_orgs__org_id__evaluations_runs_get"];
+        put?: never;
+        /**
+         * Create Run
+         * @description Runs as the calling administrator, so results reflect what *that* user may read.
+         */
+        post: operations["create_run_api_v1_orgs__org_id__evaluations_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/evaluations/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_orgs__org_id__evaluations_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/groups": {
         parameters: {
             query?: never;
@@ -827,6 +865,44 @@ export interface paths {
         head?: never;
         /** Update Member */
         patch: operations["update_member_api_v1_orgs__org_id__members__membership_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/retrieval/traces/{trace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trace
+         * @description The requester's own trace, or any trace for admins. Results are filtered to what the
+         *     *viewer* may read now, so a trace never reveals documents the viewer cannot see.
+         */
+        get: operations["get_trace_api_v1_orgs__org_id__retrieval_traces__trace_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search Org */
+        post: operations["search_org_api_v1_orgs__org_id__search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1617,6 +1693,62 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * ParamOverrides
+         * @description Admin-only tuning knobs (validated ranges).
+         */
+        ParamOverrides: {
+            /** B */
+            b?: number | null;
+            /** Candidates */
+            candidates?: number | null;
+            /** K1 */
+            k1?: number | null;
+            /** Rrf K */
+            rrf_k?: number | null;
+        };
+        /** PassageOut */
+        PassageOut: {
+            /** Char End */
+            char_end: number;
+            /** Char Start */
+            char_start: number;
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Document Title */
+            document_title: string;
+            /** Kind */
+            kind: string;
+            /** Page End */
+            page_end: number | null;
+            /** Page Start */
+            page_start: number | null;
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Section Path */
+            section_path: string[];
+            /** Sources */
+            sources: {
+                [key: string]: unknown;
+            };
+            /** Text */
+            text: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
          * Permission
          * @enum {string}
          */
@@ -1751,6 +1883,88 @@ export interface components {
             /** Target Type */
             target_type: string | null;
         };
+        /** RunOut */
+        RunOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dataset */
+            dataset: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** K */
+            k: number;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Results */
+            results: {
+                [key: string]: unknown;
+            };
+        };
+        /** RunRequest */
+        RunRequest: {
+            /**
+             * Dataset
+             * @default acme-golden-v1
+             */
+            dataset: string;
+            /**
+             * K
+             * @default 5
+             */
+            k: number;
+        };
+        /** SearchFilters */
+        SearchFilters: {
+            /** Classifications */
+            classifications?: string[];
+            /** Collection Ids */
+            collection_ids?: string[];
+            /** Document Ids */
+            document_ids?: string[];
+            /** Tags */
+            tags?: string[];
+        };
+        /** SearchOut */
+        SearchOut: {
+            /** Passages */
+            passages: components["schemas"]["PassageOut"][];
+            /** Stats */
+            stats: {
+                [key: string]: unknown;
+            };
+            /**
+             * Strategy
+             * @enum {string}
+             */
+            strategy: "dense" | "bm25" | "hybrid" | "hybrid_rerank";
+            /**
+             * Trace Id
+             * Format: uuid
+             */
+            trace_id: string;
+        };
+        /** SearchRequest */
+        SearchRequest: {
+            filters?: components["schemas"]["SearchFilters"];
+            params?: components["schemas"]["ParamOverrides"] | null;
+            /** Query */
+            query: string;
+            /** Strategy */
+            strategy?: ("dense" | "bm25" | "hybrid" | "hybrid_rerank") | null;
+            /**
+             * Top K
+             * @default 10
+             */
+            top_k: number;
+        };
         /** StageRunOut */
         StageRunOut: {
             /** Attempt */
@@ -1774,6 +1988,71 @@ export interface components {
             started_at: string;
             /** Status */
             status: string;
+        };
+        /** TraceOut */
+        TraceOut: {
+            /** Acl Epoch */
+            acl_epoch: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Hidden Results */
+            hidden_results: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Results */
+            results: components["schemas"]["TraceResult"][];
+            /** Stats */
+            stats: {
+                [key: string]: unknown;
+            };
+            /**
+             * Strategy
+             * @enum {string}
+             */
+            strategy: "dense" | "bm25" | "hybrid" | "hybrid_rerank";
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** TraceResult */
+        TraceResult: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Sources */
+            sources: {
+                [key: string]: unknown;
+            };
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -3363,6 +3642,104 @@ export interface operations {
             };
         };
     };
+    list_runs_api_v1_orgs__org_id__evaluations_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_run_api_v1_orgs__org_id__evaluations_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_orgs__org_id__evaluations_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_groups_api_v1_orgs__org_id__groups_get: {
         parameters: {
             query?: {
@@ -3854,6 +4231,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_trace_api_v1_orgs__org_id__retrieval_traces__trace_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                trace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_org_api_v1_orgs__org_id__search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchOut"];
                 };
             };
             /** @description Validation Error */
