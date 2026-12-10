@@ -13,15 +13,15 @@ Everything here is what you run, in order, with what to expect. A column or line
 - Docker (compose v2), Python 3.12 + `uv`, Node 22 + `pnpm`, `psql`.
 - `cp .env.example .env` (dev defaults only; never commit a real `.env`).
 - `docker compose -f infrastructure/docker-compose.yml up -d --wait` (Postgres, Qdrant, S3-compatible store).
-- Test database: create `nexus_test` and export `NEXUS_MIGRATION_DATABASE_URL=postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus_test`, then `cd backend && uv sync && uv run alembic upgrade head` (expect head `0008`).
+- Test database: the Postgres init script creates `nexus` and `nexus_test` on first start. Export `NEXUS_MIGRATION_DATABASE_URL=postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus_test`, then `cd backend && uv sync && uv run alembic upgrade head` (expect head `0008`).
 
 ## 2. Static checks (fast)
 
 ```bash
 cd backend && ruff check . ../scripts && ruff format --check . ../scripts && mypy
-cd ../frontend && pnpm install && pnpm lint && pnpm exec tsc --noEmit
+cd ../frontend && pnpm install && pnpm lint && pnpm typecheck   # typecheck generates route types first
 ```
-Expect: no findings. (Backend ruff/mypy and frontend tsc/eslint were run by the assistant on every phase branch.)
+Expect: no findings. Last run: 2026-12-10, all clean (see `docs/TESTING_FINAL_REPORT.md`).
 
 ## 3. Backend tests
 
@@ -29,7 +29,7 @@ Expect: no findings. (Backend ruff/mypy and frontend tsc/eslint were run by the 
 cd backend && pytest                       # full suite incl. integration; coverage gate applies
 python -m app.evaluation.injection         # expect: held on 14/14 fixtures (100%)
 ```
-Run by the assistant: targeted files per phase only (answering, abuse controls, insights, admin, golden v2, retrieval AZ-18, unit suite once at Phase 6: 211 passed). The **full** suite was last run at the end of Phase 5 (477 passed, 94% coverage) and has not been run since Phase 6 landed: run it first and report failures.
+Last full run: 2026-12-10, see `docs/TESTING_FINAL_REPORT.md` for counts and coverage. Integration tests need the compose services; they are not skipped when those are down, they fail.
 
 ## 4. Frontend tests
 
@@ -38,15 +38,15 @@ cd frontend && pnpm test && pnpm build
 pnpm exec playwright test e2e/scenarios.spec.ts e2e/a11y.spec.ts      # mocked API, desktop + mobile
 pnpm exec playwright test                                            # all mocked specs
 ```
-Run by the assistant: targeted Vitest per phase; `scenarios` + `a11y` on the **desktop** project: 16 passed. Not run: the mobile project, the other Playwright specs after Phase 5, the full Vitest suite since Phase 6.
+Playwright runs every spec on two projects, `desktop` (Desktop Chrome) and `mobile` (Pixel 7), against the production build. Last full run of Vitest and both Playwright projects: 2026-12-10 (`docs/TESTING_FINAL_REPORT.md`).
 
 ## 5. Full-stack browser tests (needs the compose stack and the API)
 
 ```bash
-cd backend && uv run uvicorn app.main:app --port 8000     # with .env: dev auth, in-process worker on
-cd ../frontend && E2E_FULL_STACK=1 pnpm exec playwright test
+cd backend && uv run uvicorn app.main:create_app --factory --port 8000   # with .env: dev auth, in-process worker on
+cd ../frontend && pnpm build && E2E_FULL_STACK=1 E2E_PORT=3000 pnpm exec playwright test
 ```
-Specs: documents, org, system and `demo.fullstack.spec.ts` (evidence-only answer, abstention, hostile document, search). Run by the assistant only for the Phase 4 documents spec; `demo.fullstack.spec.ts` is new and unrun.
+`E2E_PORT=3000` matters: the API only accepts the origin in `NEXUS_CORS_ORIGINS` (`http://localhost:3000` in `.env.example`); the default port 3100 is refused. Specs: documents, org, system and `demo.fullstack.spec.ts` (evidence-only answer, abstention, hostile document, search), on desktop and mobile. Last run: 2026-12-10 (`docs/TESTING_FINAL_REPORT.md`).
 
 ## 6. Evaluation
 
