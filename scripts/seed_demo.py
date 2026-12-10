@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1] / "backend" / "evaluation"
 FOLDERS = ("acme", "acme-extra")
 RESTRICTED = {"executive-compensation"}
 ORG_NAME = "Acme Corp (demo)"
+ORG_SLUG = "acme-demo"
 
 
 def call(
@@ -76,7 +77,9 @@ def main() -> int:
     if existing:
         org_id = existing[0]["id"]
     else:
-        status, created = call(base, token, "POST", "/api/v1/orgs", {"name": ORG_NAME})
+        status, created = call(
+            base, token, "POST", "/api/v1/orgs", {"name": ORG_NAME, "slug": ORG_SLUG}
+        )
         if status != 201:
             sys.stderr.write(f"could not create the organization: HTTP {status} {created}\n")
             return 1

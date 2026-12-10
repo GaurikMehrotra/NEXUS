@@ -67,6 +67,9 @@ def main() -> int:
                 break
         time.sleep(10)
     check("readiness", status == 200 and ready.get("status") == "ready", f"(HTTP {status})")
+    if status == 0:
+        sys.stdout.write("API unreachable: remaining checks not run\n1 failure(s)\n")
+        return 1
     status, meta = call(base, "/api/v1/meta")
     check("meta", status == 200 and "version" in meta, f"(version {meta.get('version')})")
     status, _ = call(base, "/api/v1/me")
