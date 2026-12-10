@@ -8,6 +8,7 @@ import {
   MessageSquareText,
   Network,
   ScrollText,
+  Search,
   ShieldCheck,
   UsersRound,
   Users,
@@ -38,6 +39,7 @@ export const navigation: NavSection[] = [
     label: "Knowledge",
     items: [
       { label: "Ask", href: "/ask", icon: MessageSquareText, availableInPhase: 6 },
+      { label: "Search", href: "/search", icon: Search, availableInPhase: null },
       { label: "Documents", href: "/documents", icon: FileText, availableInPhase: null },
       { label: "Collections", href: "/collections", icon: FolderTree, availableInPhase: null },
     ],
@@ -52,7 +54,7 @@ export const navigation: NavSection[] = [
       { label: "Organization", href: "/organization", icon: Building2, availableInPhase: null },
       { label: "Access", href: "/access", icon: ShieldCheck, availableInPhase: null, adminOnly: true },
       { label: "Audit log", href: "/audit", icon: ScrollText, availableInPhase: null, adminOnly: true },
-      { label: "Evaluation", href: "/evaluation", icon: FlaskConical, availableInPhase: 5 },
+      { label: "Evaluation", href: "/evaluation", icon: FlaskConical, availableInPhase: null, adminOnly: true },
     ],
   },
   {

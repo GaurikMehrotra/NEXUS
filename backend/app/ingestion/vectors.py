@@ -89,6 +89,35 @@ class ChunkVectors:
                 wait=True,
             )
 
+    async def search(
+        self,
+        vector: Sequence[float],
+        *,
+        org_id: UUID,
+        version_ids: Sequence[UUID],
+        document_ids: Sequence[UUID] | None = None,
+        limit: int,
+    ) -> list[tuple[UUID, float]]:
+        """Nearest chunks within ``version_ids`` of one organization: (chunk_id, cosine)."""
+        if not version_ids or not await self._exists():
+            return []
+        must: list[models.Condition] = [
+            models.FieldCondition(key="org_id", match=models.MatchValue(value=str(org_id))),
+            models.FieldCondition(
+                key="version_id", match=models.MatchAny(any=[str(v) for v in version_ids])
+            ),
+        ]
+        if document_ids:
+            must.append(
+                models.FieldCondition(
+                    key="document_id", match=models.MatchAny(any=[str(d) for d in document_ids])
+                )
+            )
+        response = await self._client.query_points(
+            self._collection, query=list(vector), query_filter=models.Filter(must=must), limit=limit
+        )
+        return [(UUID(str(p.id)), float(p.score)) for p in response.points]
+
     async def count_version(self, version_id: UUID) -> int:
         return await self._count(self._filter("version_id", version_id))
 

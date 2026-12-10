@@ -121,17 +121,16 @@ Planned for Phase 4: `…/versions/{vid}/structure`, `…/versions/{vid}/reproce
 | POST | `/orgs/{org_id}/jobs/{id}/retry` | admin | requeue a dead job (attempts reset; its failed version is requeued); audited |
 | POST | `/internal/jobs/drain` | `X-Drain-Token` (constant-time compare; 404 otherwise) | run due jobs, bounded (best-effort wake-up when no long-running worker exists); not in the OpenAPI schema |
 
-### 2.5 Retrieval [P5]
+### 2.5 Retrieval and evaluation [P5]
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/orgs/{org_id}/search` | member | `{query, strategy?, filters{collection_ids, document_ids, tags}, top_k?}` → authorized passages + `trace_id`. Config overrides beyond `strategy`/`top_k` are admin-only |
-| GET | `/orgs/{org_id}/retrieval/traces/{id}` | requester (filtered to current access) / admin | trace |
-| GET | `/orgs/{org_id}/retrieval/config` | admin | current default config |
-| PUT | `/orgs/{org_id}/retrieval/config` | admin | update default config (validated ranges) |
-| POST | `/orgs/{org_id}/retrieval/compare` | admin | run one query under several strategies, side by side |
-| POST | `/orgs/{org_id}/evaluations/runs` | admin | run a dataset against a config → 202 |
-| GET | `/orgs/{org_id}/evaluations/runs` · `/{id}` | admin | measured results |
+| POST | `/orgs/{org_id}/search` | member | `{query, strategy?, top_k?, filters{collection_ids, document_ids, tags, classifications}, params?}` → authorized passages with provenance, per-retriever ranks/scores, stats and `trace_id`. Default strategy is `bm25` (`hybrid` once an embedding model is configured). `dense`/`hybrid`/`hybrid_rerank` answer 409 `strategy-unavailable` without a model. `params` (`k1`, `b`, `candidates`, `rrf_k`) is admin-only and range-validated |
+| GET | `/orgs/{org_id}/retrieval/traces/{id}` | requester or admin | trace: parameters, corpus statistics, ranked identifiers and scores (no text, no query text), results filtered to what the *viewer* may read now (`hidden_results` counts the rest) |
+| POST | `/orgs/{org_id}/evaluations/runs` | admin | run the golden set under every strategy as the caller; stores and returns metrics (Recall@k, Precision@k, MRR, nDCG@k, restricted-document leaks, p50 latency); unavailable strategies are reported as such |
+| GET | `/orgs/{org_id}/evaluations/runs` · `/{id}` | admin | stored runs |
+
+Not yet implemented: per-organization retrieval configuration (`/retrieval/config`) and side-by-side `/retrieval/compare`; defaults come from `NEXUS_RETRIEVAL_*` settings and admins may override per request.
 
 ### 2.6 Answering and conversations [P6]
 

@@ -282,6 +282,8 @@ Index: `(priority, run_after) WHERE status = 'queued'`; `(lease_expires_at) WHER
 - `pipeline_stage_runs.status` is one of `running`, `succeeded`, `failed`, `skipped`; stages are `extract`, `chunk`, `embed`, `index`, `verify`, `activate`.
 - Chunk IDs are `uuid5(version_id, "chunks_v1:" + ordinal)`; Qdrant point payloads hold only `org_id`, `document_id`, `version_id` (ADR-008).
 
+**Retrieval tables (Phase 5).** `retrieval_traces(id, org_id, user_id, strategy, query_hash, params, stats, results, acl_epoch, latency_ms, created_at)` stores identifiers and scores only: no passage text and no query text (a SHA-256 and the analyzed stems in `stats`). `evaluation_runs(id, org_id, user_id, dataset, k, params, results, created_at)` stores metrics. Both have forced row-level security. `nexus.authorized_versions_among(user, org, versions[])` applies the `authorized_versions` rule to a given set (a test asserts equality).
+
 ### 3.4 Conversations and answers (Phase 6)
 
 **`conversations`** — `id, org_id, user_id, title, created_at, updated_at, deleted_at`. Only the creator can access (no sharing in v1). Index `(org_id, user_id, updated_at desc)`.
