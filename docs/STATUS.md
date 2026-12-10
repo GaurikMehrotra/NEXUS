@@ -178,3 +178,7 @@ Not run: full backend/frontend suites, Playwright, any real model provider. The 
 ## Phase 7 evidence (security hardening)
 
 Run by the assistant: ruff, mypy, `python -m app.evaluation.injection` → "Server-side controls held on 14/14 fixtures (100%)" (deterministic controls only; see security-review.md for scope), unit tests for injection and AZ traceability, 4 integration tests for rate limits, budgets, end-to-end injection and cache isolation. Not run: full suites, CI for this branch, any live model.
+
+## Phase 8 evidence (administration)
+
+Run by the assistant: ruff, mypy, CSV unit tests, 2 admin integration tests (dashboard metrics and admin-only access; audit export), tsc, eslint, Vitest for admin/orgs/components (50 passed). Management screens, access review and the audit viewer pre-date this phase (Phases 2–3); this phase added the dashboard, date filters and CSV export. Not run: full suites, Playwright, CI on this branch. "Active users" counts distinct users with a retrieval in the window, not sign-ins.

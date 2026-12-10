@@ -213,6 +213,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/audit-events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit Events
+         * @description CSV of up to 10,000 matching events, newest first. Exporting is itself audited.
+         */
+        get: operations["export_audit_events_api_v1_orgs__org_id__audit_events_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/collections": {
         parameters: {
             query?: never;
@@ -449,6 +469,23 @@ export interface paths {
          * @description Stop an in-flight answer. A stopped message never receives an answer or citations.
          */
         post: operations["stop_api_v1_orgs__org_id__conversations__conversation_id__messages__message_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard */
+        get: operations["dashboard_api_v1_orgs__org_id__dashboard_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1348,6 +1385,19 @@ export interface components {
             /** Token */
             token: string | null;
         };
+        /** DashboardOut */
+        DashboardOut: {
+            documents_by_status: components["schemas"]["DocumentsByStatus"];
+            /** Metrics */
+            metrics: components["schemas"]["Metric"][];
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Window Days */
+            window_days: number;
+        };
         /** DecisionOut */
         DecisionOut: {
             /** Allowed */
@@ -1474,6 +1524,15 @@ export interface components {
             tags?: string[] | null;
             /** Title */
             title?: string | null;
+        };
+        /** DocumentsByStatus */
+        DocumentsByStatus: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Query */
+            query: string;
         };
         /** DownloadOut */
         DownloadOut: {
@@ -1850,6 +1909,19 @@ export interface components {
             name: "nexus";
             /** Version */
             version: string;
+        };
+        /** Metric */
+        Metric: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Query */
+            query: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number | null;
         };
         /** MyOrganization */
         MyOrganization: {
@@ -2815,6 +2887,43 @@ export interface operations {
             };
         };
     };
+    export_audit_events_api_v1_orgs__org_id__audit_events_export_get: {
+        parameters: {
+            query?: {
+                action?: string | null;
+                actor_user_id?: string | null;
+                since?: string | null;
+                until?: string | null;
+                via_elevation?: boolean | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_collections_api_v1_orgs__org_id__collections_get: {
         parameters: {
             query?: {
@@ -3476,6 +3585,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_api_v1_orgs__org_id__dashboard_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
                 };
             };
             /** @description Validation Error */

@@ -33,3 +33,12 @@ pytest tests/unit/test_injection.py tests/unit/test_az_traceability.py tests/int
 ```
 
 Tune with `NEXUS_RATE_LIMIT_*` and `NEXUS_BUDGET_*` (0 disables). Tests that exceed limits reset the in-process limiter themselves.
+
+## Administration (Phase 8)
+
+```bash
+cd backend && pytest tests/unit/test_csv.py tests/integration/test_admin.py
+cd ../frontend && pnpm vitest run src/features/admin
+```
+
+Open `/dashboard` as an owner or admin; expand "How is this counted?" on any figure to see its SQL. `/audit` has date filters and Export CSV.

@@ -144,8 +144,8 @@ Each criterion is verified by a command whose output is checked.
 
 ## Phase 8 — Enterprise administration
 
-- [ ] Organization dashboard with real metrics only (documents by status, storage, users, active users, searches, questions, latency, failures, tokens, estimated cost), each traceable to a query.
-- [ ] User, group, department, collection and access management screens; access review (elevations, admin self-affecting changes, revocation history); audit log viewer with filters and export.
+- [x] Organization dashboard with real metrics only (documents by status, storage, users, active users, searches, questions, latency, failures, tokens, estimated cost), each traceable to a query.
+- [x] User, group, department, collection and access management screens; access review (elevations, admin self-affecting changes, revocation history); audit log viewer with filters and export.
 
 ## Phase 9 — Advanced features
 

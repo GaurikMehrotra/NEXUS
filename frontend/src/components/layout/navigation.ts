@@ -4,6 +4,7 @@ import {
   FileText,
   FlaskConical,
   FolderTree,
+  LayoutDashboard,
   MailPlus,
   MessageSquareText,
   Network,
@@ -47,6 +48,7 @@ export const navigation: NavSection[] = [
   {
     label: "Administration",
     items: [
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, availableInPhase: null, adminOnly: true },
       { label: "Members", href: "/members", icon: Users, availableInPhase: null },
       { label: "Invitations", href: "/invitations", icon: MailPlus, availableInPhase: null, adminOnly: true },
       { label: "Groups", href: "/groups", icon: UsersRound, availableInPhase: null, adminOnly: true },
