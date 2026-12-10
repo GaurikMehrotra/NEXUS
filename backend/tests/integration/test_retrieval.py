@@ -462,3 +462,13 @@ async def test_candidate_revalidation_matches_the_full_authorized_set(
             v=[r.id for r in everything],
         )
         assert {r.version_id for r in full} == {r.version_id for r in among}
+
+
+async def test_trace_of_another_user_is_not_found_az18(org: tuple[Org, Pipeline]) -> None:
+    o, pipeline = org
+    await o.doc(pipeline, "leave", "Employees accrue leave every month.")
+    alice, bob = await o.member("az18-a"), await o.member("az18-b")
+    trace_id = (await o.search(alice, "leave")).json()["trace_id"]
+    url = f"/api/v1/orgs/{o.org_id}/retrieval/traces/{trace_id}"
+    assert (await alice.get(url)).status_code == 200
+    assert (await bob.get(url)).status_code == 404
