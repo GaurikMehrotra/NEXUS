@@ -31,6 +31,9 @@ class ObjectStorage(Protocol):
 
     async def exists(self, key: str) -> bool: ...
 
+    async def get(self, key: str, path: Path) -> None:
+        """Download an object to ``path`` (raises ``FileNotFoundError`` if it is missing)."""
+
     async def delete(self, key: str) -> None:
         """Delete ``key``; deleting a missing object is not an error."""
 
@@ -70,6 +73,17 @@ class S3Storage:
                 )
 
         await to_thread.run_sync(upload)
+
+    async def get(self, key: str, path: Path) -> None:
+        def download() -> None:
+            try:
+                self._client.download_file(self._bucket, key, str(path))
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
+                    raise FileNotFoundError(key) from exc
+                raise
+
+        await to_thread.run_sync(download)
 
     async def exists(self, key: str) -> bool:
         def head() -> bool:

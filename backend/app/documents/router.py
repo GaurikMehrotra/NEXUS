@@ -737,7 +737,7 @@ async def delete_document(
             ctx.session,
             org_id=org_id,
             kind="purge_document",
-            payload={"document_id": str(document.id)},
+            payload={"document_id": str(document.id), "requested_by": str(user.id)},
             idempotency_key=f"purge:{document.id}",
             priority=50,
         )

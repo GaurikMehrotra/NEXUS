@@ -19,6 +19,14 @@ dependencies = [
     "httpx>=0.29",
     "pyjwt[crypto]>=2.10",
     "python-multipart>=0.0.20",
+    "pypdfium2>=5.15.2",
+    "pdfplumber>=0.11.11",
+    "python-docx>=1.2.0",
+    "lxml>=6.2.1",
+    "beautifulsoup4>=4.15.0",
+    "markdown-it-py>=4.3.0",
+    "snowballstemmer>=3.2.1",
+    "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]
@@ -52,10 +60,11 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "ASYNC", "C4", "SIM", "RUF", "PT",
 ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106", "S311", "PT018", "E501"]
+"tests/**" = ["S105", "S106", "S311", "PT018", "E501", "S608", "F811", "PT012", "PT017", "RUF059", "RUF007"]
 # Migrations interpolate only module-level constants (role/schema names) into DDL;
 # S608 misreads "GRANT SELECT ... FROM <roles>" as a query built from input.
 "alembic/versions/*.py" = ["S608"]
+"tests/bench/*.py" = ["T201", "B007", "ASYNC251"]
 
 [tool.mypy]
 strict = true
@@ -64,7 +73,7 @@ plugins = ["pydantic.mypy"]
 files = ["app", "alembic", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["asgi_lifespan.*"]
+module = ["asgi_lifespan.*", "snowballstemmer.*", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -74,8 +83,9 @@ asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 markers = [
     "integration: requires the docker compose services (Postgres, Qdrant, S3 storage)",
+    "bench: measurements for docs (run explicitly: pytest tests/bench -m bench -s)",
 ]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers --ignore=tests/bench"
 filterwarnings = ["error"]
 
 [tool.coverage.run]

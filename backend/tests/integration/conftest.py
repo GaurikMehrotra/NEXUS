@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from app.main import create_app
 from tests.conftest import TEST_DB, TEST_MIGRATION_DB, TEST_SUPERUSER_DB, make_settings
 from tests.integration.harness import World, world_for
+from tests.integration.ingest_harness import keyword_only, pipeline  # noqa: F401  (fixtures)
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 

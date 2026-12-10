@@ -58,6 +58,16 @@ Roles and organizations never come from token claims: only the subject, the emai
 
 If port 5432 is taken by a local PostgreSQL, stop it or set `NEXUS_PG_PORT` and update the URLs in `.env` to match.
 
+## Ingestion worker
+
+Uploads are processed by a Postgres-backed job queue ([ADR-005](docs/adr/005-postgres-job-queue.md)). Set `NEXUS_WORKER_DATABASE_URL` (the `nexus_jobs` role) and either `NEXUS_WORKER_INPROCESS=true` (the API process runs the worker) or run it separately:
+
+```bash
+cd backend && uv run python -m app.jobs
+```
+
+Without an embedding model (`NEXUS_EMBEDDING_PROVIDER=none`, the default) documents are keyword-indexed and end as `partially_processed`. Measurements: `cd backend && uv run pytest tests/bench -m bench -s -o addopts=""`.
+
 ## Checks
 
 ```bash

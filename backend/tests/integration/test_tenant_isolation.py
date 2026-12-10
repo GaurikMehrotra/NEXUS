@@ -177,7 +177,7 @@ async def test_az20_rls_isolates_every_tenant_table(world: World, api_engine: As
     for table in TENANT_TABLES:
         column = "id" if table == "organizations" else "org_id"
         # Deliberately unfiltered; table names come from a fixed tuple.
-        query = text(f"SELECT DISTINCT {column} FROM nexus.{table}")  # noqa: S608
+        query = text(f"SELECT DISTINCT {column} FROM nexus.{table}")
         async with scoped_transaction(sessions, user_id=a.owner.user_id, org_id=a.org_id) as s:
             seen = set((await s.execute(query)).scalars())
         if table == "organizations":
@@ -210,7 +210,7 @@ async def test_az20_rls_blocks_cross_tenant_writes(world: World, api_engine: Asy
     async with scoped_transaction(sessions, user_id=a.owner.user_id, org_id=a.org_id) as s:
         for table in ("departments", "groups", "memberships", "invitations"):
             updated = await s.execute(
-                text(f"UPDATE nexus.{table} SET org_id = org_id WHERE org_id = :b"),  # noqa: S608
+                text(f"UPDATE nexus.{table} SET org_id = org_id WHERE org_id = :b"),
                 {"b": b.org_id},
             )
             assert updated.rowcount == 0, table  # type: ignore[attr-defined]
@@ -266,4 +266,4 @@ async def test_users_and_organizations_cannot_be_deleted_by_the_app(
     for table in ("users", "organizations"):
         with pytest.raises(DBAPIError, match="permission denied"):
             async with scoped_transaction(sessions) as s:
-                await s.execute(text(f"DELETE FROM nexus.{table}"))  # noqa: S608 - fixed names
+                await s.execute(text(f"DELETE FROM nexus.{table}"))

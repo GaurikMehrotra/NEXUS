@@ -110,14 +110,16 @@ Implemented in Phase 3 (the generated OpenAPI document is the source of truth). 
 
 Planned for Phase 4: `…/versions/{vid}/structure`, `…/versions/{vid}/reprocess`.
 
-### 2.4 Jobs [P4]
+### 2.4 Ingestion and jobs [P4]
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/orgs/{org_id}/jobs` | admin | jobs list with filters (status, kind) |
-| GET | `/orgs/{org_id}/jobs/{id}` | admin; or owner of the related document | status, attempts, safe error |
-| POST | `/orgs/{org_id}/jobs/{id}/retry` | admin | requeue a dead job |
-| POST | `/internal/jobs/drain` | `X-Internal-Token` (constant-time compare), rate-limited | process due jobs for a bounded time (best-effort wake-up for free tier) |
+| GET | `/orgs/{org_id}/documents/{id}/versions/{vid}/processing` | read or manage (no content) | status, safe error code, per-stage runs (timing, attempt, error code) and the latest job |
+| POST | `/orgs/{org_id}/documents/{id}/versions/{vid}/reprocess` | manage | requeue a version (409 while in flight or for non-active documents); audited; 202 |
+| GET | `/orgs/{org_id}/documents/{id}/versions/{vid}/structure` | read | paginated chunks with section path, pages, offsets, parent ordinal and text |
+| GET | `/orgs/{org_id}/jobs` | admin | jobs list (`status` filter, cursor pagination) |
+| POST | `/orgs/{org_id}/jobs/{id}/retry` | admin | requeue a dead job (attempts reset; its failed version is requeued); audited |
+| POST | `/internal/jobs/drain` | `X-Drain-Token` (constant-time compare; 404 otherwise) | run due jobs, bounded (best-effort wake-up when no long-running worker exists); not in the OpenAPI schema |
 
 ### 2.5 Retrieval [P5]
 

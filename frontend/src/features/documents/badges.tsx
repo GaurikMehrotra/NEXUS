@@ -29,7 +29,7 @@ const STATUS_LABEL: Record<ProcessingStatus, string> = {
 };
 
 export const QUEUED_HELP =
-  "Waiting for processing. Text extraction and indexing arrive with the ingestion pipeline (roadmap Phase 4); until then the file is stored but not searchable.";
+  "Waiting in the processing queue. The file is stored and becomes searchable once it has been extracted, chunked and indexed.";
 
 export function StatusBadge({ version }: { version: DocVersion | null }) {
   if (!version) return <Badge>No file</Badge>;
