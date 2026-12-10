@@ -1,0 +1,36 @@
+# Render blueprint for the NEXUS API (free plan). Secrets are never in this file:
+# every `sync: false` variable is entered once in the Render dashboard.
+# See docs/deployment.md for the exact values and order of setup.
+services:
+  - type: web
+    name: nexus-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health/live
+    autoDeploy: false
+    envVars:
+      - { key: NEXUS_ENV, value: production }
+      - { key: NEXUS_DEBUG, value: "false" }
+      - { key: NEXUS_DOCS_ENABLED, value: "false" }
+      - { key: NEXUS_AUTH_MODE, value: jwks }
+      - { key: NEXUS_AUTH_AUDIENCE, value: authenticated }
+      - { key: NEXUS_EMBEDDING_PROVIDER, value: none }
+      - { key: NEXUS_GENERATOR_PROVIDER, value: none }
+      - { key: NEXUS_WORKER_INPROCESS, value: "true" }
+      - { key: NEXUS_S3_ADDRESSING_STYLE, value: path }
+      - { key: NEXUS_AUTH_ISSUER, sync: false }
+      - { key: NEXUS_AUTH_JWKS_URL, sync: false }
+      - { key: NEXUS_DATABASE_URL, sync: false }
+      - { key: NEXUS_WORKER_DATABASE_URL, sync: false }
+      - { key: NEXUS_QDRANT_URL, sync: false }
+      - { key: NEXUS_QDRANT_API_KEY, sync: false }
+      - { key: NEXUS_S3_ENDPOINT_URL, sync: false }
+      - { key: NEXUS_S3_REGION, sync: false }
+      - { key: NEXUS_S3_BUCKET, sync: false }
+      - { key: NEXUS_S3_ACCESS_KEY_ID, sync: false }
+      - { key: NEXUS_S3_SECRET_ACCESS_KEY, sync: false }
+      - { key: NEXUS_FRONTEND_URL, sync: false }
+      - { key: NEXUS_CORS_ORIGINS, sync: false }
+      - { key: NEXUS_DRAIN_TOKEN, sync: false }

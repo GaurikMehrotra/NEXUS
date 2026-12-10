@@ -9,6 +9,7 @@ import { AUTH_FEATURES, type AuthClient, type AuthSession } from "@/features/aut
 import type { MyOrganization } from "@/features/orgs/api";
 import { OrgProvider } from "@/features/orgs/org-provider";
 import { RequireOrg } from "@/features/orgs/require-org";
+import { createQueryClient } from "@/lib/query-client";
 
 import { jsonResponse } from "./fetch-mock";
 
@@ -43,7 +44,7 @@ export const myOrganizations = (...orgs: MyOrganization[]) => () => jsonResponse
 
 /** Renders inside the real providers, signed in, with the given organization active. */
 export function renderApp(ui: ReactElement, client: AuthClient = fakeAuthClient()) {
-  const queryClient = new QueryClient({
+  const queryClient = createQueryClient({
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, gcTime: 0 } },
   });
   return render(

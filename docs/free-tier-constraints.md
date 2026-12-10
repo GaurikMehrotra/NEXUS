@@ -61,3 +61,16 @@ Measured with `pytest tests/bench -m bench -s` on the development container (sha
 - **The authorized set dominates**: `can_read` costs about 0.15 ms per document, so BM25 over 10 000 documents spends 98 % of its time deciding who may read what; scoring itself is about 90 ms for 10 000 chunks. This is the next optimization target (a set-based formulation of `can_read`). Caching the set by `acl_epoch` is **not** safe as is: elevations expire with time without bumping the epoch.
 - Two fixes found by measurement: the scoring parameters must be cast to `float8` (an integer-typed bind parameter silently changed scores), and the query needs a custom plan (`plan_cache_mode = force_custom_plan`; a cached generic plan was 2.5× slower). Revalidating the few retrieved candidates uses `authorized_versions_among`, which costs O(candidates), not O(documents).
 
+
+
+## Verified figures (2026-12-09)
+
+Checked against the providers' own documentation by web search on this date; re-check before relying on them.
+
+| Provider | Verified | Source |
+|---|---|---|
+| Render Free web service | spins down after 15 minutes without inbound traffic; wake-up up to about a minute; 750 free instance hours per month; 512 MB RAM, 0.1 CPU; ephemeral filesystem | https://render.com/docs/free |
+| Supabase Free | 500 MB database per active project; 1 GB file storage; projects with low activity over 7 days are paused; 2 active projects | https://supabase.com/docs/guides/platform/free-project-pausing, https://supabase.com/pricing |
+| Qdrant Cloud Free | 1 node, 1 GB RAM, 0.5 vCPU, 4 GB disk; suspended after 1 week of inactivity, deleted after about 4 weeks if not reactivated (pages differ on how the 4 weeks are counted) | https://qdrant.tech/documentation/cloud/create-cluster/ |
+| Vercel Hobby | non-commercial personal use only; 100 GB fast data transfer; function duration limits differ between doc versions (check the current page) | https://vercel.com/docs/plans/hobby |
+| Gemini API free tier, Cohere trial | **not re-verified** in this pass |  |
