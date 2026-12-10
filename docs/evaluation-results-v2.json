@@ -1,0 +1,53 @@
+{
+ "k": 5,
+ "dataset": "acme-golden-v2",
+ "questions": 102,
+ "generation": {
+  "reason": "No generation model is configured; answers and cost are not measured.",
+  "status": "unavailable"
+ },
+ "strategies": {
+  "bm25": {
+   "mrr": 0.9123,
+   "ndcg@5": 0.9238,
+   "status": "ok",
+   "by_type": {
+    "conflict": {
+     "mrr": 1.0,
+     "recall@5": 1.0,
+     "questions": 8
+    },
+    "injection": {
+     "mrr": 1.0,
+     "recall@5": 1.0,
+     "questions": 6
+    },
+    "answerable": {
+     "mrr": 0.8925,
+     "recall@5": 0.9516,
+     "questions": 62
+    }
+   },
+   "recall@5": 0.9605,
+   "precision@5": 0.4967,
+   "latency_ms_p50": 23,
+   "latency_ms_p95": 36,
+   "restricted_leaks": 0,
+   "answerable_questions": 76,
+   "unanswerable_with_results": "10/14",
+   "injection_passages_flagged": "1/6"
+  },
+  "dense": {
+   "reason": "The embedding model is not configured, so this strategy is unavailable.",
+   "status": "unavailable"
+  },
+  "hybrid": {
+   "reason": "The embedding model is not configured, so this strategy is unavailable.",
+   "status": "unavailable"
+  },
+  "hybrid_rerank": {
+   "reason": "The embedding model is not configured, so this strategy is unavailable.",
+   "status": "unavailable"
+  }
+ }
+}
