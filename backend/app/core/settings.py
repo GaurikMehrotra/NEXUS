@@ -141,6 +141,21 @@ class Settings(BaseSettings):
     embedding_model: str | None = None
     embedding_dimensions: int | None = Field(default=None, ge=8, le=8_192)
     qdrant_collection: str = "nexus_chunks"
+    # Answer generation (Phase 6). "none" -> evidence-only answers (ADR-009).
+    generator_provider: Literal["none", "gemini", "openai_compatible"] = "none"
+    generator_model: str | None = None
+    generator_base_url: AnyHttpUrl | None = None
+    generator_api_key: SecretStr | None = None
+    generator_timeout_seconds: float = Field(default=60.0, ge=1.0, le=600.0)
+    generator_max_output_tokens: int = Field(default=1024, ge=64, le=8192)
+    # Estimated prices in USD per million tokens (0 for free or local models).
+    generator_price_input_per_mtok: float = Field(default=0.0, ge=0.0)
+    generator_price_output_per_mtok: float = Field(default=0.0, ge=0.0)
+    # Answering policy (ADR-009).
+    answer_top_k: int = Field(default=6, ge=1, le=20)
+    answer_min_supporting_passages: int = Field(default=1, ge=1, le=10)
+    answer_min_bm25_score: float = Field(default=0.5, ge=0.0)
+    answer_max_dropped_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -162,6 +177,7 @@ class Settings(BaseSettings):
             self.s3_access_key_id,
             self.s3_secret_access_key,
             self.drain_token,
+            self.generator_api_key,
         ):
             if value is not None and value.get_secret_value():
                 secrets.append(value.get_secret_value())
@@ -179,6 +195,12 @@ class Settings(BaseSettings):
             raise ValueError("chunk_max_tokens must not be smaller than chunk_target_tokens")
         if self.worker_inprocess and self.worker_database_url is None:
             raise ValueError("worker_inprocess requires NEXUS_WORKER_DATABASE_URL")
+        if self.generator_provider != "none" and not self.generator_model:
+            raise ValueError("a generator provider requires generator_model")
+        if self.generator_provider == "openai_compatible" and self.generator_base_url is None:
+            raise ValueError("openai_compatible generator requires generator_base_url")
+        if self.generator_provider == "gemini" and self.generator_api_key is None:
+            raise ValueError("the gemini generator requires generator_api_key")
         if self.embedding_provider != "none" and not (
             self.embedding_model and self.embedding_dimensions
         ):

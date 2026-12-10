@@ -38,7 +38,7 @@ export const navigation: NavSection[] = [
   {
     label: "Knowledge",
     items: [
-      { label: "Ask", href: "/ask", icon: MessageSquareText, availableInPhase: 6 },
+      { label: "Ask", href: "/ask", icon: MessageSquareText, availableInPhase: null },
       { label: "Search", href: "/search", icon: Search, availableInPhase: null },
       { label: "Documents", href: "/documents", icon: FileText, availableInPhase: null },
       { label: "Collections", href: "/collections", icon: FolderTree, availableInPhase: null },
