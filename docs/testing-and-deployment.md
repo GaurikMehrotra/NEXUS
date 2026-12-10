@@ -52,3 +52,13 @@ cd ../frontend && pnpm vitest run src/features/insights
 ```
 
 `/insights` (admin), `/bookmarks`, "Export CSV" in Ask and the audit log, "Related documents" under Search.
+
+## Browser tests (Phase 10)
+
+```bash
+cd frontend && pnpm install && pnpm build
+pnpm exec playwright test e2e/scenarios.spec.ts e2e/a11y.spec.ts          # desktop + mobile, mocked API
+E2E_FULL_STACK=1 pnpm exec playwright test e2e/demo.fullstack.spec.ts   # needs compose stack + API running, no model key
+```
+
+`@axe-core/playwright` is MPL-2.0 (dev dependency only, not shipped).

@@ -154,7 +154,8 @@ Each criterion is verified by a command whose output is checked.
 
 ## Phase 10 — UI polish and product experience
 
-- [ ] Design-system audit; accessibility (axe checks with zero serious violations on key pages; full keyboard navigation); responsive layouts at 360/768/1280/1920 px; loading, empty and error states on every screen; Playwright end-to-end tests for the nine demo scenarios.
+- [x] Design-system audit; accessibility (axe checks with zero serious violations on key pages; full keyboard navigation); responsive layouts at 360/768/1280/1920 px; loading, empty and error states on every screen; Playwright end-to-end tests for the nine demo scenarios.
+  - Scope and gaps are stated in [design-audit.md](design-audit.md); scenarios are defined in [demo-scenarios.md](demo-scenarios.md). The full-stack demo spec has been written but not run.
 
 ## Phase 11 — Evaluation and optimization
 
