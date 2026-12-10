@@ -125,12 +125,12 @@ Each criterion is verified by a command whose output is checked.
 
 ### Acceptance criteria
 
-- [ ] Generator interface with Gemini and local adapters plus a fake for tests; evidence-only mode when none is configured, labelled exactly as specified in ADR-009.
-- [ ] Prompt with delimited passages, structured output validated by Pydantic, citation and quote validation, fact/inference labels, conflict reporting, deterministic sufficiency gate and abstention reasons.
-- [ ] Tests: invented markers removed; mismatched quotes rejected; unsupported facts downgraded or dropped; abstention on no evidence, low evidence, conflicts, validation failure; abstention text identical for permission-filtered and absent evidence (AZ-04).
-- [ ] Conversations: create, list, search, rename, delete; follow-ups re-authorize each turn; history redaction after revocation (AZ-10, AZ-11); regenerate; stop; feedback; SSE streaming with provisional text replaced by the validated final answer.
-- [ ] Source viewer: clicking a citation opens the excerpt with page, section and version, re-validated on open.
-- [ ] Token usage, latency and estimated cost recorded per message.
+- [x] Generator interface with Gemini and local adapters plus a fake for tests; evidence-only mode when none is configured, labelled exactly as specified in ADR-009.
+- [x] Prompt with delimited passages, structured output validated by Pydantic, citation and quote validation, fact/inference labels, conflict reporting, deterministic sufficiency gate and abstention reasons.
+- [x] Tests: invented markers removed; mismatched quotes rejected; unsupported facts downgraded or dropped; abstention on no evidence, low evidence, conflicts, validation failure; abstention text identical for permission-filtered and absent evidence (AZ-04).
+- [x] Conversations: create, list, search, rename, delete; follow-ups re-authorize each turn; history redaction after revocation (AZ-10, AZ-11); regenerate; stop; feedback; SSE streaming with provisional text replaced by the validated final answer.
+- [x] Source viewer: clicking a citation opens the excerpt with page, section and version, re-validated on open.
+- [x] Token usage, latency and estimated cost recorded per message.
 
 ---
 

@@ -12,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.access import router as access
+from app.answering import router as answering
+from app.answering.generator import Generator, build_generator
 from app.auth.dependencies import Provisioner
 from app.auth.verification import AuthVerifier, build_verifier
 from app.core.errors import register_error_handlers
@@ -52,6 +54,7 @@ class Resources:
     embedder: Embedder | None = None
     reranker: Reranker | None = None
     chunk_vectors: ChunkVectors | None = None
+    generator: Generator | None = None
 
 
 def build_resources(settings: Settings) -> Resources:
@@ -75,6 +78,7 @@ def build_resources(settings: Settings) -> Resources:
         provisioner=Provisioner(sessions),
         embedder=embedder,
         chunk_vectors=ChunkVectors(vector_store.client, settings.qdrant_collection),
+        generator=build_generator(settings),
     )
 
 
@@ -142,6 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(ingestion.router)
     api.include_router(retrieval.router)
     api.include_router(evaluation.router)
+    api.include_router(answering.router)
     api.include_router(ingestion.internal_router)
     if settings.auth_mode is AuthMode.DEV and settings.env in (
         Environment.DEVELOPMENT,
