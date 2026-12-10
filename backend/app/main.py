@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ from app.documents.limits import UploadSizeLimit
 from app.health import router as health
 from app.health.checks import Check, database_check, expected_schema_heads
 from app.identity import router as identity
+from app.ingestion import router as ingestion
+from app.jobs.runtime import build_worker
 from app.orgs import router as orgs
 from app.providers.storage import ObjectStorage, S3Storage
 from app.providers.vector_store import QdrantVectorStore, VectorStore
@@ -85,9 +88,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             version=settings.app_version,
             git_sha=settings.git_sha,
         )
+        stop = asyncio.Event()
+        worker_task: asyncio.Task[None] | None = None
+        if settings.worker_database_url is not None and (
+            settings.worker_inprocess or settings.drain_token is not None
+        ):
+            runtime = build_worker(settings, storage=resources.storage)
+            app.state.worker_runtime = runtime
+            if settings.worker_inprocess:
+                worker_task = asyncio.create_task(runtime.worker.run_forever(stop))
         try:
             yield
         finally:
+            stop.set()
+            if worker_task is not None:
+                await worker_task
+            if hasattr(app.state, "worker_runtime"):
+                await app.state.worker_runtime.close()
             await close_resources(resources)
             _log.info("shutdown")
 
@@ -111,6 +128,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(orgs.router)
     api.include_router(documents.router)
     api.include_router(access.router)
+    api.include_router(ingestion.router)
+    api.include_router(ingestion.internal_router)
     if settings.auth_mode is AuthMode.DEV and settings.env in (
         Environment.DEVELOPMENT,
         Environment.TEST,

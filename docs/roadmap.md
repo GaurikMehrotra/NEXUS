@@ -97,14 +97,14 @@ Each criterion is verified by a command whose output is checked.
 
 ### Acceptance criteria
 
-- [ ] Postgres job queue per ADR-005 with tests for: transactional enqueue, concurrent claim (no double processing with N workers), lease expiry recovery, backoff, max attempts → dead, retry of dead jobs, idempotent re-execution.
-- [ ] Extractors for PDF (pypdfium2 + pdfplumber), DOCX, HTML, Markdown, CSV producing a common structure with pages, headings, tables and offsets; fixture tests per format including malformed and hostile files (zip bomb, XML entity expansion, oversized pages, encrypted PDF, mislabelled extension).
-- [ ] Structure-aware chunking (heading, paragraph, page, table aware; configurable size and overlap; parent-child) with provenance fields; property test: concatenating chunk spans reproduces the normalized text exactly; every chunk's offsets point to its text.
+- [x] Postgres job queue per ADR-005 with tests for: transactional enqueue, concurrent claim (no double processing with N workers), lease expiry recovery, backoff, max attempts → dead, retry of dead jobs, idempotent re-execution.
+- [x] Extractors for PDF (pypdfium2 + pdfplumber), DOCX, HTML, Markdown, CSV producing a common structure with pages, headings, tables and offsets; fixture tests per format including malformed and hostile files (zip bomb, XML entity expansion, oversized pages, encrypted PDF, mislabelled extension).
+- [x] Structure-aware chunking (heading, paragraph, page, table aware; configurable size and overlap; parent-child) with provenance fields; property test: concatenating chunk spans reproduces the normalized text exactly; every chunk's offsets point to its text.
 - [ ] Embedding model selected with publisher, license, size, runtime and purpose recorded and **approved by the owner before download**.
-- [ ] BM25 postings written per ADR-002; dense vectors upserted to Qdrant; verification step compares counts; version activated atomically.
-- [ ] Every stage records status, timing and safe error codes; UI shows per-stage progress and retry.
-- [ ] Purge job deletes Qdrant points, chunks, postings and storage objects for all versions, verifies, retries on failure (deletion propagation test).
-- [ ] Measured and recorded: ingestion time per page per format, DB bytes per 100 pages, Qdrant memory per 1k chunks.
+- [x] BM25 postings written per ADR-002; dense vectors upserted to Qdrant (exercised with a test double until a model is approved); verification step compares counts; version activated atomically.
+- [x] Every stage records status, timing and safe error codes; UI shows per-stage progress and retry.
+- [x] Purge job deletes Qdrant points, chunks, postings and storage objects for all versions, verifies, retries on failure (deletion propagation test).
+- [x] Measured and recorded: ingestion time per page per format, DB bytes per 100 pages, Qdrant memory per 1k chunks.
 
 ---
 

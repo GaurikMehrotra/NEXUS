@@ -115,6 +115,28 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=500 * 1024 * 1024)
     download_url_ttl_seconds: int = Field(default=300, ge=1, le=300)
 
+    # Background jobs and ingestion (Phase 4, ADR-005). The worker connects as a member of
+    # nexus_worker: it claims jobs across organizations, then sets the organization per job.
+    worker_database_url: SecretStr | None = None
+    worker_inprocess: bool = False
+    worker_lease_seconds: int = Field(default=120, ge=10, le=3_600)
+    worker_poll_interval_seconds: float = Field(default=2.0, gt=0, le=60)
+    job_retry_base_seconds: float = Field(default=5.0, ge=0, le=600)
+    job_retry_max_seconds: float = Field(default=3_600.0, ge=0, le=86_400)
+    drain_token: SecretStr | None = None
+    # Structure-aware chunking (token counts use the BM25 analyzer).
+    chunk_target_tokens: int = Field(default=220, ge=20, le=2_000)
+    chunk_max_tokens: int = Field(default=400, ge=40, le=4_000)
+    chunk_overlap_tokens: int = Field(default=30, ge=0, le=500)
+    # Extraction limits: hostile or enormous files fail with a safe code, not an OOM.
+    max_extracted_chars: int = Field(default=5_000_000, ge=1_000, le=100_000_000)
+    max_pdf_pages: int = Field(default=2_000, ge=1, le=100_000)
+    # Dense retrieval (Phase 4/5). "none" indexes keywords only (versions end partially_processed).
+    embedding_provider: Literal["none", "local"] = "none"
+    embedding_model: str | None = None
+    embedding_dimensions: int | None = Field(default=None, ge=8, le=8_192)
+    qdrant_collection: str = "nexus_chunks"
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
@@ -134,13 +156,29 @@ class Settings(BaseSettings):
             self.qdrant_api_key,
             self.s3_access_key_id,
             self.s3_secret_access_key,
+            self.drain_token,
         ):
             if value is not None and value.get_secret_value():
                 secrets.append(value.get_secret_value())
-        db_password = urlsplit(self.database_url.get_secret_value()).password
-        if db_password:
-            secrets.append(db_password)
+        for url in (self.database_url, self.worker_database_url):
+            password = urlsplit(url.get_secret_value()).password if url else None
+            if password:
+                secrets.append(password)
         return secrets
+
+    @model_validator(mode="after")
+    def _check_ingestion_configuration(self) -> Settings:
+        if self.chunk_overlap_tokens >= self.chunk_target_tokens:
+            raise ValueError("chunk_overlap_tokens must be smaller than chunk_target_tokens")
+        if self.chunk_max_tokens < self.chunk_target_tokens:
+            raise ValueError("chunk_max_tokens must not be smaller than chunk_target_tokens")
+        if self.worker_inprocess and self.worker_database_url is None:
+            raise ValueError("worker_inprocess requires NEXUS_WORKER_DATABASE_URL")
+        if self.embedding_provider != "none" and not (
+            self.embedding_model and self.embedding_dimensions
+        ):
+            raise ValueError("an embedding provider requires embedding_model and dimensions")
+        return self
 
     @model_validator(mode="after")
     def _check_auth_configuration(self) -> Settings:
@@ -212,6 +250,14 @@ def production_violations(settings: Settings) -> list[str]:
         violations.append(
             "NEXUS_DATABASE_URL password is missing, too short or a development default"
         )
+    if settings.worker_database_url is not None and _is_weak(
+        urlsplit(settings.worker_database_url.get_secret_value()).password
+    ):
+        violations.append(
+            "NEXUS_WORKER_DATABASE_URL password is missing, too short or a development default"
+        )
+    if settings.drain_token is not None and _is_weak(settings.drain_token.get_secret_value()):
+        violations.append("NEXUS_DRAIN_TOKEN is too short or a development default")
     if settings.qdrant_api_key is None or _is_weak(settings.qdrant_api_key.get_secret_value()):
         violations.append("NEXUS_QDRANT_API_KEY is missing, too short or a development default")
     if _is_weak(settings.s3_secret_access_key.get_secret_value()):

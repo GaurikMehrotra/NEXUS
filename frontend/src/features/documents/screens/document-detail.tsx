@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Download, RotateCcw, Trash2, Upload } from "lucide-react";
+import { Archive, Download, RefreshCw, RotateCcw, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -20,6 +20,7 @@ import { AclEditor } from "../acl-editor";
 import {
   CLASSIFICATIONS,
   CLASSIFICATION_HELP,
+  IN_FLIGHT,
   requestDownload,
   useCollections,
   useDeleteDocument,
@@ -27,9 +28,12 @@ import {
   useSetDocumentArchived,
   useUpdateDocument,
   useUploadVersion,
+  useProcessing,
+  useReprocess,
   useVersions,
   type Classification,
   type DocumentItem,
+  type DocVersion,
 } from "../api";
 import {
   ClassificationBadge,
@@ -168,9 +172,77 @@ function Metadata({
   );
 }
 
+const STAGE_LABEL: Record<string, string> = {
+  extract: "Extract text",
+  chunk: "Chunk",
+  embed: "Embed",
+  index: "Index",
+  verify: "Verify",
+  activate: "Activate",
+};
+
+function ProcessingDetails({
+  orgId,
+  doc,
+  version,
+  onError,
+}: {
+  orgId: string;
+  doc: DocumentItem;
+  version: DocVersion;
+  onError: (message: string) => void;
+}) {
+  const processing = useProcessing(orgId, doc.id, version.id, true);
+  const reprocess = useReprocess(orgId, doc.id);
+  const data = processing.data;
+  const inFlight = IN_FLIGHT.includes(data?.status ?? version.processing_status);
+  return (
+    <div className="basis-full rounded-md bg-muted/40 p-3 text-xs" data-testid={`processing-v${version.version_no}`}>
+      {processing.isPending ? <Skeleton className="h-10 w-full" /> : null}
+      {processing.error ? <Alert tone="danger">{errorMessage(processing.error)}</Alert> : null}
+      {data ? (
+        <div className="flex flex-col gap-2">
+          {data.stages.length === 0 ? <p>No stage has run yet.</p> : null}
+          <ol className="flex flex-col gap-1">
+            {data.stages.map((s) => (
+              <li key={`${s.stage}-${s.attempt}`} className="flex flex-wrap gap-2">
+                <span className="w-28 font-medium">{STAGE_LABEL[s.stage] ?? s.stage}</span>
+                <span>{s.status}</span>
+                {s.attempt > 1 ? <span>attempt {s.attempt}</span> : null}
+                {s.duration_ms != null ? <span>{s.duration_ms} ms</span> : null}
+                {s.error_code ? <span className="text-danger">{s.error_code}</span> : null}
+              </li>
+            ))}
+          </ol>
+          {data.error_code ? <p className="text-danger">Failed: {data.error_code}</p> : null}
+          {data.job ? (
+            <p>
+              Job {data.job.status} · attempt {data.job.attempts} of {data.job.max_attempts}
+              {data.job.last_error ? ` · ${data.job.last_error}` : ""}
+            </p>
+          ) : null}
+          {doc.access.manageable && !inFlight ? (
+            <div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={reprocess.isPending}
+                onClick={() => reprocess.mutate(version.id, { onError: (e) => onError(errorMessage(e)) })}
+              >
+                <RefreshCw aria-hidden /> Reprocess
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Versions({ orgId, doc, setNotice }: { orgId: string; doc: DocumentItem; setNotice: (n: Notice) => void }) {
   const versions = useVersions(orgId, doc.id);
   const upload = useUploadVersion(orgId, doc.id);
+  const [open, setOpen] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [duplicate, setDuplicate] = useState<File | null>(null);
@@ -251,6 +323,14 @@ function Versions({ orgId, doc, setNotice }: { orgId: string; doc: DocumentItem;
             </span>
             {v.is_current ? <Badge tone="accent">Current</Badge> : null}
             <StatusBadge version={v} />
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={open === v.id}
+              onClick={() => setOpen(open === v.id ? null : v.id)}
+            >
+              Processing
+            </Button>
             {doc.access.readable ? (
               <Button
                 variant="outline"
@@ -260,6 +340,14 @@ function Versions({ orgId, doc, setNotice }: { orgId: string; doc: DocumentItem;
               >
                 <Download aria-hidden /> Download
               </Button>
+            ) : null}
+            {open === v.id ? (
+              <ProcessingDetails
+                orgId={orgId}
+                doc={doc}
+                version={v}
+                onError={(message) => setNotice({ tone: "danger", text: message })}
+              />
             ) : null}
           </li>
         ))}

@@ -17,6 +17,8 @@ export type GrantCreate = Schemas["GrantCreate"];
 export type Preview = Schemas["PreviewOut"];
 export type Elevation = Schemas["ElevationOut"];
 export type AccessReview = Schemas["AccessReviewOut"];
+export type Processing = Schemas["ProcessingOut"];
+export type StageRun = Schemas["StageRunOut"];
 export type PermissionName = Schemas["Permission"];
 
 export const CLASSIFICATIONS: Classification[] = ["public", "internal", "confidential", "restricted"];
@@ -56,6 +58,8 @@ export const dkeys = {
     (filters ? ["org", orgId, "documents", filters] : ["org", orgId, "documents"]) as readonly unknown[],
   document: (orgId: string, id: string) => ["org", orgId, "document", id] as const,
   versions: (orgId: string, id: string) => ["org", orgId, "document", id, "versions"] as const,
+  processing: (orgId: string, id: string, versionId: string) =>
+    ["org", orgId, "document", id, "processing", versionId] as const,
   acl: (orgId: string, kind: string, id: string) => ["org", orgId, "acl", kind, id] as const,
   preview: (orgId: string, id: string, userId: string) => ["org", orgId, "document", id, "preview", userId] as const,
   elevations: (orgId: string, state: string) => ["org", orgId, "elevations", state] as const,
@@ -280,9 +284,20 @@ export function useDeleteDocument(orgId: string, id: string) {
   });
 }
 
+export const IN_FLIGHT: readonly string[] = [
+  "queued",
+  "extracting",
+  "chunking",
+  "embedding",
+  "indexing",
+  "verifying",
+];
+
 export function useVersions(orgId: string, id: string) {
   return useQuery({
     queryKey: dkeys.versions(orgId, id),
+    // Poll while any version is still being processed.
+    refetchInterval: (query) => (query.state.data?.some((v) => IN_FLIGHT.includes(v.processing_status)) ? 3000 : false),
     queryFn: async () =>
       (
         await call(
@@ -517,5 +532,41 @@ export function useAccessReview(orgId: string, enabled: boolean) {
           }),
         )
       ).data,
+  });
+}
+
+/* --- processing ------------------------------------------------------------------- */
+
+export function useProcessing(orgId: string, id: string, versionId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: dkeys.processing(orgId, id, versionId),
+    enabled,
+    refetchInterval: (query) => (query.state.data && IN_FLIGHT.includes(query.state.data.status) ? 2000 : false),
+    queryFn: async () =>
+      (
+        await call(
+          api.GET("/api/v1/orgs/{org_id}/documents/{document_id}/versions/{version_id}/processing", {
+            params: { path: { org_id: orgId, document_id: id, version_id: versionId } },
+          }),
+        )
+      ).data,
+  });
+}
+
+export function useReprocess(orgId: string, id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (versionId: string) =>
+      call(
+        api.POST("/api/v1/orgs/{org_id}/documents/{document_id}/versions/{version_id}/reprocess", {
+          params: { path: { org_id: orgId, document_id: id, version_id: versionId } },
+        }),
+      ),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: dkeys.versions(orgId, id) }),
+        queryClient.invalidateQueries({ queryKey: ["org", orgId, "document", id, "processing"] }),
+        queryClient.invalidateQueries({ queryKey: ["org", orgId, "documents"] }),
+      ]),
   });
 }
