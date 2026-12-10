@@ -10,6 +10,7 @@ import { Input, Select } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/client";
 
 import { useCurrentOrg } from "../orgs/org-provider";
+import { useDiscover } from "../insights/api";
 import { STRATEGIES, useSearch } from "./api";
 
 export function SearchPage() {
@@ -24,6 +25,7 @@ export function SearchPage() {
   }
 
   const data = search.data;
+  const related = useDiscover(org.id, search.variables?.query ?? "");
   return (
     <>
       <PageHeader
@@ -67,6 +69,19 @@ export function SearchPage() {
           </li>
         ))}
       </ol>
+      {related.data && related.data.items.length > 0 ? (
+        <section aria-label="Related documents" className="mt-4" data-testid="related">
+          <h2 className="text-sm font-medium">
+            Related documents{" "}
+            <Badge tone="neutral">{related.data.semantic ? "semantic" : "keyword match"}</Badge>
+          </h2>
+          <ul className="mt-1 text-sm">
+            {related.data.items.slice(0, 5).map((d) => (
+              <li key={d.document_id}>{d.title}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {data ? (
         <p className="mt-3 text-xs text-muted-foreground">
           Trace {data.trace_id} · {String(data.stats.latency_ms ?? "?")} ms

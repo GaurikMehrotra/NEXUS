@@ -15,6 +15,7 @@ import { ApiProblemError, errorMessage } from "@/lib/api/client";
 import { formatDate } from "@/features/orgs/screens/shared";
 
 import { useCurrentOrg } from "../../orgs/org-provider";
+import { BookmarkButton } from "../../insights/bookmark-button";
 import { ElevationRequest, PermissionPreview } from "../access-panels";
 import { AclEditor } from "../acl-editor";
 import {
@@ -398,6 +399,7 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
             <ClassificationBadge value={doc.classification} />
             <LifecycleBadge value={doc.lifecycle_status} />
             {managedOnly ? <ManagedNotReadable /> : null}
+            <BookmarkButton orgId={org.id} documentId={doc.id} />
             <span>
               {doc.collection_name} · owned by {doc.owner_name} · updated {formatDate(doc.updated_at)}
             </span>

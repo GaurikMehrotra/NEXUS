@@ -42,3 +42,13 @@ cd ../frontend && pnpm vitest run src/features/admin
 ```
 
 Open `/dashboard` as an owner or admin; expand "How is this counted?" on any figure to see its SQL. `/audit` has date filters and Export CSV.
+
+## Advanced features (Phase 9)
+
+```bash
+cd backend && alembic upgrade head   # applies 0008 (bookmarks)
+pytest tests/integration/test_insights.py
+cd ../frontend && pnpm vitest run src/features/insights
+```
+
+`/insights` (admin), `/bookmarks`, "Export CSV" in Ask and the audit log, "Related documents" under Search.

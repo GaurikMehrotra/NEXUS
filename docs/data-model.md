@@ -338,3 +338,7 @@ Later phases add `bookmarks`, `knowledge_gaps` and `conflict_reports` (Phase 9).
 | Restore | `active` | kept | kept |
 | Permanent delete | `deleting` immediately (tombstone) → chunks/postings deleted → `deleted`, row retained with title cleared to `[deleted]` for audit integrity | points deleted by `document_id`, then count verified = 0 | all version objects deleted, then verified absent |
 | Organization deleted | all rows removed by purge job after a 7-day grace period | all org points deleted | prefix deleted |
+
+### Bookmarks (Phase 9, migration 0008)
+
+`bookmarks(id, org_id, user_id, document_id, note ≤ 500, created_at)`, unique per (user, document), composite FK to `documents`, tenant RLS. Listing joins to documents the user can still list, so losing access hides the bookmark without deleting it.

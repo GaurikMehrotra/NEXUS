@@ -159,7 +159,7 @@ class Settings(BaseSettings):
     # Answering policy (ADR-009).
     answer_top_k: int = Field(default=6, ge=1, le=20)
     answer_min_supporting_passages: int = Field(default=1, ge=1, le=10)
-    answer_min_bm25_score: float = Field(default=0.5, ge=0.0)
+    answer_min_bm25_score: float = Field(default=0.1, ge=0.0)
     answer_max_dropped_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
 
     @field_validator("cors_origins", mode="before")

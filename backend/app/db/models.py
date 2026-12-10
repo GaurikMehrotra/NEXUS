@@ -897,3 +897,25 @@ class UsageEvent(Base):
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=text("0"))
     latency_ms: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = _created()
+
+
+class Bookmark(Base):
+    __tablename__ = "bookmarks"
+    __table_args__ = (
+        CheckConstraint("length(note) <= 500", name="bookmarks_note_check"),
+        ForeignKeyConstraint(
+            ["org_id", "document_id"],
+            ["documents.org_id", "documents.id"],
+            name="bookmarks_document_fkey",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("user_id", "document_id", name="bookmarks_user_document_key"),
+        Index("bookmarks_user_idx", "org_id", "user_id", text("created_at DESC")),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    org_id: Mapped[UUID]
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    document_id: Mapped[UUID]
+    note: Mapped[str | None]
+    created_at: Mapped[datetime] = _created()
