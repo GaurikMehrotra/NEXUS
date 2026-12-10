@@ -186,3 +186,7 @@ Run by the assistant: ruff, mypy, CSV unit tests, 2 admin integration tests (das
 ## Phase 9 evidence (advanced features)
 
 Run by the assistant: ruff, mypy, 5 insights integration tests plus the answering tests (14 passed together), tsc, eslint, Vitest for insights, answering, retrieval, documents and components. Changed a default as a result: `NEXUS_ANSWER_MIN_BM25_SCORE` 0.5 → 0.1 because BM25 magnitude depends on corpus size and a two-document test corpus fell below 0.5; it needs tuning on a real corpus in Phase 11. Not run: full suites, Playwright, CI on this branch.
+
+## Phase 10 evidence (polish and end-to-end)
+
+Run by the assistant: `pnpm build`, then `playwright test e2e/scenarios.spec.ts e2e/a11y.spec.ts --project=desktop` → 16 passed (4 scenario specs, 11 axe page checks with zero serious/critical violations, 1 four-width overflow check). Not run: the mobile project, `e2e/demo.fullstack.spec.ts` (needs the compose stack), the existing Playwright suites, manual screen-reader testing, dark-theme axe pass.
