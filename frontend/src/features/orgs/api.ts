@@ -8,7 +8,8 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
-import { api, call, type Schemas } from "@/lib/api/client";
+import { api, call, currentAccessToken, type Schemas } from "@/lib/api/client";
+import { env } from "@/lib/env";
 
 export type OrgRole = Schemas["OrgRole"];
 export type MyOrganization = Schemas["MyOrganization"];
@@ -410,6 +411,8 @@ export function useSetGroupMember(orgId: string) {
 
 export interface AuditFilters {
   action?: string;
+  since?: string;
+  until?: string;
 }
 
 export function useAuditEvents(orgId: string, filters: AuditFilters) {
@@ -419,10 +422,33 @@ export function useAuditEvents(orgId: string, filters: AuditFilters) {
         api.GET("/api/v1/orgs/{org_id}/audit-events", {
           params: {
             path: { org_id: orgId },
-            query: { limit: PAGE_SIZE, cursor, action: filters.action || undefined },
+            query: {
+              limit: PAGE_SIZE,
+              cursor,
+              action: filters.action || undefined,
+              since: filters.since || undefined,
+              until: filters.until || undefined,
+            },
           },
         }),
       )
     ).data,
   );
+}
+
+/** Download the filtered audit log as CSV (the API neutralizes spreadsheet formulas). */
+export async function downloadAuditCsv(orgId: string, filters: AuditFilters): Promise<void> {
+  const token = await currentAccessToken();
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v) params.set(k, v);
+  const response = await fetch(`${env.NEXT_PUBLIC_API_BASE_URL}/api/v1/orgs/${orgId}/audit-events/export?${params}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new Error(`The export failed (HTTP ${response.status}).`);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "audit-events.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 }
