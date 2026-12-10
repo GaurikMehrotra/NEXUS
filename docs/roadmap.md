@@ -165,3 +165,4 @@ Each criterion is verified by a command whose output is checked.
 ## Phase 12 — Deployment and launch
 
 - [ ] Deployed to Vercel, Render, Supabase and Qdrant Cloud within free tiers, with every free-tier figure re-verified and dated; secrets only in provider secret stores; smoke tests against the public deployment; demo organization seeded with the fictional Acme corpus; deployment guide, troubleshooting and runbooks; all nine demo scenarios verified on the public URL.
+  - **Prepared, not executed** (needs your provider accounts and credentials): `render.yaml`, `scripts/seed_demo.py`, `scripts/smoke.py`, [deployment.md](deployment.md), [runbooks.md](runbooks.md); free-tier figures re-verified on 2026-12-09 for Render, Supabase, Qdrant and Vercel (Gemini/Cohere not re-verified). The deployment, public smoke tests and public scenario verification remain open.
