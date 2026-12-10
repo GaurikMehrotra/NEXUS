@@ -151,6 +151,11 @@ class Settings(BaseSettings):
     # Estimated prices in USD per million tokens (0 for free or local models).
     generator_price_input_per_mtok: float = Field(default=0.0, ge=0.0)
     generator_price_output_per_mtok: float = Field(default=0.0, ge=0.0)
+    # Abuse controls (0 disables). Rate limits are per user per minute; budgets per UTC day.
+    rate_limit_search_per_minute: int = Field(default=60, ge=0)
+    rate_limit_ask_per_minute: int = Field(default=20, ge=0)
+    budget_questions_per_user_per_day: int = Field(default=200, ge=0)
+    budget_generation_tokens_per_org_per_day: int = Field(default=2_000_000, ge=0)
     # Answering policy (ADR-009).
     answer_top_k: int = Field(default=6, ge=1, le=20)
     answer_min_supporting_passages: int = Field(default=1, ge=1, le=10)

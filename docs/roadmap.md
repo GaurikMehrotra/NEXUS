@@ -136,11 +136,11 @@ Each criterion is verified by a command whose output is checked.
 
 ## Phase 7 — Security hardening
 
-- [ ] Full prompt-injection suite ([threat model §5](security/threat-model.md#5-prompt-injection-test-suite-phase-67)) with measured resistance rate reported.
-- [ ] All AZ-01…AZ-20 tests pass in CI; cross-tenant leakage suite runs on every PR.
-- [ ] Cache isolation and revocation propagation tests; deletion propagation including stale Qdrant points.
-- [ ] Rate limits and generation budgets enforced.
-- [ ] Written security review against the threat model; any open item has an owner decision recorded.
+- [x] Full prompt-injection suite ([threat model §5](security/threat-model.md#5-prompt-injection-test-suite-phase-67)) with measured resistance rate reported.
+- [ ] All AZ-01…AZ-20 tests pass in CI (every case has a test, enforced by a traceability test; CI result pending); cross-tenant leakage suite runs on every PR.
+- [x] Cache isolation and revocation propagation tests; deletion propagation including stale Qdrant points.
+- [x] Rate limits and generation budgets enforced.
+- [x] Written security review against the threat model; any open item has an owner decision recorded.
 
 ## Phase 8 — Enterprise administration
 

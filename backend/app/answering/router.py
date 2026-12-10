@@ -21,7 +21,9 @@ from app.api.common import InputModel, Page, decode_cursor, encode_cursor
 from app.audit import service as audit
 from app.auth.dependencies import Authenticated
 from app.core.context import current_request_id
+from app.core.errors import ProblemError
 from app.core.ids import uuid7
+from app.core.ratelimit import limiter
 from app.db.models import (
     Chunk,
     Conversation,
@@ -30,6 +32,7 @@ from app.db.models import (
     Feedback,
     Message,
     MessageCitation,
+    UsageEvent,
 )
 from app.orgs.access import not_found, org_transaction
 from app.retrieval.authorized import authorized_among
@@ -334,6 +337,49 @@ def _sse(item: dict[str, Any]) -> bytes:
     return f"event: {item['event']}\ndata: {json.dumps(item['data'])}\n\n".encode()
 
 
+async def _enforce_budgets(ctx: Any, settings: Any, user_id: UUID) -> None:
+    """Daily (UTC) limits, counted in the database so they hold across instances."""
+    day = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    if settings.budget_questions_per_user_per_day:
+        asked = await ctx.session.scalar(
+            select(func.count())
+            .select_from(Message)
+            .join(
+                Conversation,
+                and_(
+                    Conversation.org_id == Message.org_id,
+                    Conversation.id == Message.conversation_id,
+                ),
+            )
+            .where(
+                Message.org_id == ctx.org_id,
+                Message.role == "user",
+                Message.created_at >= day,
+                Conversation.user_id == user_id,
+            )
+        )
+        if (asked or 0) >= settings.budget_questions_per_user_per_day:
+            raise ProblemError(
+                429, "You have reached today's question limit.", type_="budget-exceeded"
+            )
+    if settings.budget_generation_tokens_per_org_per_day:
+        used = await ctx.session.scalar(
+            select(
+                func.coalesce(func.sum(UsageEvent.input_tokens + UsageEvent.output_tokens), 0)
+            ).where(
+                UsageEvent.org_id == ctx.org_id,
+                UsageEvent.kind == "generation",
+                UsageEvent.created_at >= day,
+            )
+        )
+        if (used or 0) >= settings.budget_generation_tokens_per_org_per_day:
+            raise ProblemError(
+                429,
+                "Your organization has used today's generation budget. Try again tomorrow.",
+                type_="budget-exceeded",
+            )
+
+
 async def _ask(
     request: Request,
     user: Any,
@@ -344,8 +390,11 @@ async def _ask(
     *,
     reuse_question: UUID | None = None,
 ) -> Response | MessageOut:
+    settings = request.app.state.resources.settings
+    limiter.check("ask", user.id, limit=settings.rate_limit_ask_per_minute)
     async with org_transaction(request, user, org_id) as ctx:
         conv = await _own_conversation(ctx, user.id, conversation_id)
+        await _enforce_budgets(ctx, settings, user.id)
         previous = await ctx.session.scalar(
             select(Message.content)
             .where(
