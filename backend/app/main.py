@@ -31,6 +31,7 @@ from app.identity import router as identity
 from app.ingestion import router as ingestion
 from app.ingestion.embedding import Embedder, build_embedder
 from app.ingestion.vectors import ChunkVectors
+from app.insights import router as insights
 from app.jobs.runtime import build_worker
 from app.orgs import router as orgs
 from app.providers.storage import ObjectStorage, S3Storage
@@ -149,6 +150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(evaluation.router)
     api.include_router(answering.router)
     api.include_router(admin.router)
+    api.include_router(insights.router)
     api.include_router(ingestion.internal_router)
     if settings.auth_mode is AuthMode.DEV and settings.env in (
         Environment.DEVELOPMENT,

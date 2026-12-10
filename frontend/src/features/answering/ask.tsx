@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
 
+import { downloadCsv } from "../insights/api";
 import { useCurrentOrg } from "../orgs/org-provider";
 import {
   askStreaming,
@@ -159,6 +160,20 @@ export function AskPage() {
         </aside>
 
         <section aria-label="Conversation" className="flex min-w-0 flex-col gap-3">
+          {detail.data ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-end"
+              onClick={() =>
+                void downloadCsv(`/api/v1/orgs/${org.id}/conversations/${detail.data.id}/export`, "conversation.csv").catch((e) =>
+                  setError(errorMessage(e)),
+                )
+              }
+            >
+              Export CSV
+            </Button>
+          ) : null}
           {detail.data ? (
             <RenameTitle
               key={detail.data.id}

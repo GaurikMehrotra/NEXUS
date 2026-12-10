@@ -149,7 +149,8 @@ Each criterion is verified by a command whose output is checked.
 
 ## Phase 9 — Advanced features
 
-- [ ] Knowledge gaps from repeated abstentions; conflict detection across documents/versions labelled "detected"; semantic discovery over authorized content; bookmarks; structured feedback analytics; freshness (stale, reindex needed); permission-respecting exports with CSV formula-injection protection; evaluation dashboard.
+- [x] Knowledge gaps from repeated abstentions; conflict detection across documents/versions labelled "detected"; semantic discovery over authorized content; bookmarks; structured feedback analytics; freshness (stale, reindex needed); permission-respecting exports with CSV formula-injection protection; evaluation dashboard.
+  - Discovery is keyword (BM25) until an embedding model is approved; the API reports `semantic: false`. Conflicts are those *reported by answers* (labelled "detected"), not a standalone cross-document detector. The evaluation dashboard is the Phase 5 `/evaluation` page.
 
 ## Phase 10 — UI polish and product experience
 

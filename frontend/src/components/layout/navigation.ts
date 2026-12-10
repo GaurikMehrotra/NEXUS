@@ -1,10 +1,12 @@
 import {
   Activity,
   Building2,
+  Bookmark,
   FileText,
   FlaskConical,
   FolderTree,
   LayoutDashboard,
+  Lightbulb,
   MailPlus,
   MessageSquareText,
   Network,
@@ -41,6 +43,7 @@ export const navigation: NavSection[] = [
     items: [
       { label: "Ask", href: "/ask", icon: MessageSquareText, availableInPhase: null },
       { label: "Search", href: "/search", icon: Search, availableInPhase: null },
+      { label: "Bookmarks", href: "/bookmarks", icon: Bookmark, availableInPhase: null },
       { label: "Documents", href: "/documents", icon: FileText, availableInPhase: null },
       { label: "Collections", href: "/collections", icon: FolderTree, availableInPhase: null },
     ],
@@ -49,6 +52,7 @@ export const navigation: NavSection[] = [
     label: "Administration",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, availableInPhase: null, adminOnly: true },
+      { label: "Insights", href: "/insights", icon: Lightbulb, availableInPhase: null, adminOnly: true },
       { label: "Members", href: "/members", icon: Users, availableInPhase: null },
       { label: "Invitations", href: "/invitations", icon: MailPlus, availableInPhase: null, adminOnly: true },
       { label: "Groups", href: "/groups", icon: UsersRound, availableInPhase: null, adminOnly: true },
