@@ -8,8 +8,8 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, Request, status
-from pydantic import BaseModel
-from sqlalchemy import select, update
+from pydantic import BaseModel, Field
+from sqlalchemy import select, text, update
 
 from app.access import engine
 from app.api.common import Page, decode_cursor, encode_cursor
@@ -350,3 +350,205 @@ async def drain_jobs(
     if runtime is None:
         raise ProblemError(503, "No worker is configured.")
     return {"ran": await runtime.worker.drain(limit=25)}
+
+
+# --- Embedding index status and staged (re)embedding (ADR-011) -------------------------------
+
+# Searchable versions: the current version of each active document, once it is processed.
+_COVERAGE = text("""
+SELECT count(*) AS searchable,
+       count(*) FILTER (WHERE EXISTS (
+         SELECT 1 FROM nexus.version_embeddings e
+         WHERE e.org_id = v.org_id AND e.version_id = v.id AND e.embedding_key = :key
+       )) AS embedded
+FROM nexus.documents d
+JOIN nexus.document_versions v ON v.org_id = d.org_id AND v.id = d.current_version_id
+WHERE d.org_id = :org_id AND d.lifecycle_status = 'active'
+  AND v.processing_status IN ('completed', 'partially_processed')
+""")
+
+_MISSING = text("""
+SELECT v.id AS version_id,
+       EXISTS (
+         SELECT 1 FROM nexus.jobs j
+         WHERE j.org_id = v.org_id AND j.kind = 'embed_version'
+           AND j.status IN ('queued', 'running')
+           AND j.payload->>'version_id' = v.id::text
+           AND j.payload->>'embedding_key' = :key
+       ) AS pending
+FROM nexus.documents d
+JOIN nexus.document_versions v ON v.org_id = d.org_id AND v.id = d.current_version_id
+WHERE d.org_id = :org_id AND d.lifecycle_status = 'active'
+  AND v.processing_status IN ('completed', 'partially_processed')
+  AND NOT EXISTS (
+    SELECT 1 FROM nexus.version_embeddings e
+    WHERE e.org_id = v.org_id AND e.version_id = v.id AND e.embedding_key = :key
+  )
+ORDER BY v.id
+""")
+
+
+class EmbeddingModelOut(BaseModel):
+    provider: str
+    model: str
+    revision: str
+    dimensions: int
+    key: str
+    collection: str
+
+
+class EmbeddingIndexOut(BaseModel):
+    embedding_key: str
+    versions: int
+
+
+class EmbeddingStatusOut(BaseModel):
+    configured: EmbeddingModelOut | None
+    searchable_versions: int
+    embedded_versions: int
+    pending_jobs: int
+    failed_jobs: int
+    ready: bool
+    """True when every searchable version has vectors from the configured model, so dense
+    retrieval runs; otherwise searches fall back to keyword retrieval and say so."""
+    other_indexes: list[EmbeddingIndexOut]
+    """Vectors recorded for other models (kept until an operator removes them)."""
+
+
+class ReindexIn(BaseModel):
+    limit: Annotated[int, Field(ge=1, le=5000)] = 500
+
+
+class ReindexOut(BaseModel):
+    queued: int
+    already_pending: int
+    remaining: int
+
+
+def _embedder(request: Request) -> Any:
+    return request.app.state.resources.embedder
+
+
+async def _embedding_counts(ctx: OrgSession, org_id: UUID, key: str) -> dict[str, int]:
+    row = (
+        await ctx.session.execute(
+            _COVERAGE,
+            {"org_id": org_id, "key": key},
+        )
+    ).one()
+    jobs = (
+        await ctx.session.execute(
+            text("""
+                SELECT count(*) FILTER (WHERE status IN ('queued', 'running')) AS pending,
+                       count(*) FILTER (WHERE status IN ('failed', 'dead')) AS failed
+                FROM nexus.jobs
+                WHERE org_id = :org_id AND kind = 'embed_version'
+                  AND payload->>'embedding_key' = :key
+            """),
+            {"org_id": org_id, "key": key},
+        )
+    ).one()
+    return {
+        "searchable": row.searchable,
+        "embedded": row.embedded,
+        "pending": jobs.pending,
+        "failed": jobs.failed,
+    }
+
+
+@router.get("/{org_id}/embeddings/status")
+async def embedding_status(
+    request: Request, user: Authenticated, org_id: UUID
+) -> EmbeddingStatusOut:
+    """Progress of the configured model's index for this organization (counts only)."""
+    embedder = _embedder(request)
+    vectors = request.app.state.resources.chunk_vectors
+    async with org_transaction(request, user, org_id, Capability.ADMIN) as ctx:
+        key = embedder.identity.key if embedder else ""
+        counts = await _embedding_counts(ctx, org_id, key)
+        others = (
+            await ctx.session.execute(
+                text("""
+                    SELECT embedding_key, count(*) AS n FROM nexus.version_embeddings
+                    WHERE org_id = :org_id AND embedding_key <> :key
+                    GROUP BY embedding_key ORDER BY embedding_key
+                """),
+                {"org_id": org_id, "key": key},
+            )
+        ).all()
+    configured = None
+    if embedder is not None:
+        i = embedder.identity
+        configured = EmbeddingModelOut(
+            provider=i.provider,
+            model=i.model,
+            revision=i.revision,
+            dimensions=i.dimensions,
+            key=i.key,
+            collection=vectors.collection if vectors is not None else "",
+        )
+    return EmbeddingStatusOut(
+        configured=configured,
+        searchable_versions=counts["searchable"],
+        embedded_versions=counts["embedded"] if embedder else 0,
+        pending_jobs=counts["pending"] if embedder else 0,
+        failed_jobs=counts["failed"] if embedder else 0,
+        ready=embedder is not None and counts["embedded"] == counts["searchable"],
+        other_indexes=[
+            EmbeddingIndexOut(embedding_key=r.embedding_key, versions=r.n) for r in others
+        ],
+    )
+
+
+@router.post("/{org_id}/embeddings/reindex", status_code=status.HTTP_202_ACCEPTED)
+async def embedding_reindex(
+    request: Request, user: Authenticated, org_id: UUID, body: ReindexIn | None = None
+) -> ReindexOut:
+    """Queue ``embed_version`` jobs for searchable versions that have no vectors from the
+    configured model yet, in bounded batches (call again until ``remaining`` is 0). Versions
+    with a pending job are not queued twice. Other models' collections are left untouched;
+    searches use dense retrieval only once the configured model covers every version."""
+    embedder = _embedder(request)
+    if embedder is None:
+        raise ProblemError(
+            409,
+            "No embedding model is configured, so there is nothing to index.",
+            type_="strategy-unavailable",
+        )
+    limit = (body or ReindexIn()).limit
+    key = embedder.identity.key
+    async with org_transaction(request, user, org_id, Capability.ADMIN) as ctx:
+        # Serialize concurrent reindex requests for this org so none double-queues.
+        await ctx.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+            {"k": f"embed-reindex:{org_id}"},
+        )
+        missing = (
+            await ctx.session.execute(
+                _MISSING,
+                {"org_id": org_id, "key": key},
+            )
+        ).all()
+        todo = [r.version_id for r in missing if not r.pending]
+        batch = todo[:limit]
+        for version_id in batch:
+            await enqueue(
+                ctx.session,
+                org_id=org_id,
+                kind="embed_version",
+                payload={"version_id": str(version_id), "embedding_key": key},
+                idempotency_key=f"embed:{key}:{version_id}:{uuid7()}",
+                priority=200,  # after interactive ingestion
+            )
+        await audit.record(
+            ctx.session,
+            actor_user_id=user.id,
+            action="embeddings.reindex_requested",
+            org_id=org_id,
+            metadata={"embedding_key": key, "queued": len(batch)},
+        )
+    return ReindexOut(
+        queued=len(batch),
+        already_pending=len(missing) - len(todo),
+        remaining=len(todo) - len(batch),
+    )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
@@ -94,7 +95,7 @@ async def test_a_waiting_retry_shows_as_queued_and_keeps_a_safe_error(
     row = await version_row(superuser_engine, version_id)
     assert row.status == "queued" and row.error_code is None
     job = await job_for(superuser_engine, f"ingest:{version_id}")
-    assert job.status == "queued" and job.last_error == "internal_error: ConnectionError"
+    assert job.status == "queued" and job.last_error == "embedding_failed"
     assert "unavailable" not in job.last_error  # only the exception type, never its message
 
 
@@ -309,9 +310,9 @@ async def test_deletion_during_processing_aborts_before_anything_is_written(
     assert pipeline.embedder is not None
     _, _, doc = await upload_file(world, "race.md", md_bytes())
     version_id = doc["latest_version"]["id"]
-    original = pipeline.embedder.embed
+    original = pipeline.embedder.embed_documents
 
-    async def delete_while_embedding(texts: list[str]) -> list[list[float]]:
+    async def delete_while_embedding(texts: Sequence[str]) -> list[list[float]]:
         await as_superuser(
             superuser_engine,
             "UPDATE nexus.documents SET lifecycle_status = 'deleting' WHERE id = :d",
@@ -319,7 +320,7 @@ async def test_deletion_during_processing_aborts_before_anything_is_written(
         )
         return await original(texts)
 
-    pipeline.embedder.embed = delete_while_embedding  # type: ignore[method-assign]
+    pipeline.embedder.embed_documents = delete_while_embedding  # type: ignore[method-assign]
     await pipeline.drain()
     assert await chunk_ids(superuser_engine, version_id) == []
     assert await pipeline.points(version_id=version_id) == []

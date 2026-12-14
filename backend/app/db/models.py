@@ -919,3 +919,36 @@ class Bookmark(Base):
     document_id: Mapped[UUID]
     note: Mapped[str | None]
     created_at: Mapped[datetime] = _created()
+
+
+class VersionEmbedding(Base):
+    """A version's vectors exist, verified, in one embedding model's collection (ADR-011)."""
+
+    __tablename__ = "version_embeddings"
+    __table_args__ = (
+        CheckConstraint(
+            "length(embedding_key) >= 1 AND length(embedding_key) <= 300",
+            name="version_embeddings_embedding_key_check",
+        ),
+        CheckConstraint("dimensions > 0", name="version_embeddings_dimensions_check"),
+        CheckConstraint("format_version > 0", name="version_embeddings_format_version_check"),
+        CheckConstraint("chunk_count >= 0", name="version_embeddings_chunk_count_check"),
+        ForeignKeyConstraint(
+            ["org_id", "version_id"],
+            ["document_versions.org_id", "document_versions.id"],
+            name="version_embeddings_version_fkey",
+            ondelete="CASCADE",
+        ),
+        Index("version_embeddings_org_key_idx", "org_id", "embedding_key"),
+    )
+
+    org_id: Mapped[UUID]
+    version_id: Mapped[UUID] = mapped_column(primary_key=True)
+    embedding_key: Mapped[str] = mapped_column(primary_key=True)
+    provider: Mapped[str]
+    model: Mapped[str]
+    model_revision: Mapped[str]
+    dimensions: Mapped[int] = mapped_column(Integer)
+    format_version: Mapped[int] = mapped_column(Integer)
+    chunk_count: Mapped[int] = mapped_column(Integer)
+    embedded_at: Mapped[datetime] = _created()

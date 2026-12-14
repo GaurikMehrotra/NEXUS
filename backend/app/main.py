@@ -30,7 +30,7 @@ from app.health.checks import Check, database_check, expected_schema_heads
 from app.identity import router as identity
 from app.ingestion import router as ingestion
 from app.ingestion.embedding import Embedder, build_embedder
-from app.ingestion.vectors import ChunkVectors
+from app.ingestion.vectors import ChunkVectors, VectorIdentityError
 from app.insights import router as insights
 from app.jobs.runtime import build_worker
 from app.orgs import router as orgs
@@ -79,7 +79,9 @@ def build_resources(settings: Settings) -> Resources:
         auth=build_verifier(settings),
         provisioner=Provisioner(sessions),
         embedder=embedder,
-        chunk_vectors=ChunkVectors(vector_store.client, settings.qdrant_collection),
+        chunk_vectors=ChunkVectors(
+            vector_store.client, settings.qdrant_collection, embedder.identity if embedder else None
+        ),
         generator=build_generator(settings),
     )
 
@@ -91,6 +93,21 @@ async def close_resources(resources: Resources) -> None:
     await resources.engine.dispose()
 
 
+async def _check_vector_identity(resources: Resources) -> None:
+    """Refuse to start if the model's Qdrant collection belongs to another model (ADR-011).
+    An unreachable Qdrant is not fatal here: health reports it and writes re-check later."""
+    vectors = resources.chunk_vectors
+    if vectors is None or vectors.identity is None:
+        return
+    try:
+        await vectors.validate()
+    except VectorIdentityError:
+        await close_resources(resources)
+        raise
+    except Exception as error:  # noqa: BLE001 - dependency down at startup
+        _log.warning("vector_identity_unchecked", error=type(error).__name__)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.secret_values())
@@ -99,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         resources = build_resources(settings)
         app.state.resources = resources
+        await _check_vector_identity(resources)
         _log.info(
             "startup",
             environment=settings.env.value,
@@ -110,7 +128,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.worker_database_url is not None and (
             settings.worker_inprocess or settings.drain_token is not None
         ):
-            runtime = build_worker(settings, storage=resources.storage)
+            # One model in memory: the in-process worker shares the API's embedder.
+            runtime = build_worker(
+                settings,
+                storage=resources.storage,
+                embedder=resources.embedder,
+                use_configured_embedder=False,
+            )
             app.state.worker_runtime = runtime
             if settings.worker_inprocess:
                 worker_task = asyncio.create_task(runtime.worker.run_forever(stop))
