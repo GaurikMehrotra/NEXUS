@@ -12,6 +12,7 @@ Order of operations is the security contract:
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -23,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ProblemError
 from app.core.ids import uuid7
 from app.db.models import Organization, RetrievalTrace
-from app.ingestion.embedding import Embedder
+from app.ingestion.embedding import Embedder, EmbeddingError
 from app.ingestion.vectors import ChunkVectors
 from app.retrieval.authorized import authorized_version_ids
 from app.retrieval.bm25 import Hit, bm25_search
@@ -31,6 +32,19 @@ from app.retrieval.fusion import rrf
 from app.retrieval.rerank import Reranker
 
 Strategy = Literal["dense", "bm25", "hybrid", "hybrid_rerank"]
+
+log = logging.getLogger("nexus.retrieval")
+
+# Versions the caller may read that have no vectors from the active embedding model. Dense
+# retrieval over a partly indexed corpus would silently under-rank those versions, so the
+# search degrades to keyword retrieval (and says so) until the index is complete.
+_UNCOVERED = text("""
+SELECT count(*) FROM unnest(CAST(:versions AS uuid[])) AS v(id)
+WHERE NOT EXISTS (
+  SELECT 1 FROM nexus.version_embeddings e
+  WHERE e.org_id = :org_id AND e.version_id = v.id AND e.embedding_key = :key
+)
+""")
 
 
 @dataclass(frozen=True)
@@ -71,8 +85,11 @@ class Passage:
 class SearchOutcome:
     trace_id: UUID
     strategy: Strategy
+    """The strategy that actually ran; differs from ``requested`` only when degraded."""
     passages: list[Passage]
     stats: dict[str, Any]
+    requested: Strategy | None = None
+    degraded: dict[str, Any] | None = None
 
 
 def unavailable(what: str) -> ProblemError:
@@ -119,9 +136,50 @@ async def search(
         raise unavailable("reranker")
 
     started = time.perf_counter()
+    requested: Strategy = strategy
     stats: dict[str, Any] = {}
+    degraded: dict[str, Any] | None = None
     versions = await authorized_version_ids(session, user_id, org_id)
     rankings: dict[str, list[tuple[UUID, float]]] = {}
+
+    # Dense retrieval runs only when every readable version is indexed by the active model
+    # and the model answers. Otherwise keyword retrieval runs instead and the degradation is
+    # reported; another model's vectors are never used in its place.
+    query_vector: list[float] | None = None
+    if needs_dense:
+        assert embedder is not None
+        missing = int(
+            await session.scalar(
+                _UNCOVERED,
+                {"versions": versions, "org_id": org_id, "key": embedder.identity.key},
+            )
+            or 0
+        )
+        if missing:
+            degraded = {"reason": "index_incomplete", "versions_without_vectors": missing}
+        else:
+            try:
+                query_vector = await embedder.embed_query(query)
+            except EmbeddingError as exc:
+                log.warning("query embedding failed; using keyword retrieval: %s", exc)
+                degraded = {"reason": "embedding_unavailable"}
+        if degraded is not None:
+            if strategy == "hybrid_rerank":
+                # Reranking is never silently dropped: the strategy cannot run honestly.
+                raise ProblemError(
+                    503,
+                    "Dense retrieval is temporarily unavailable, so this strategy cannot run.",
+                    type_="strategy-unavailable",
+                )
+            strategy = "bm25"
+            needs_dense = False
+            degraded = {
+                "requested": requested,
+                "used": strategy,
+                "model": embedder.identity.key,
+                **degraded,
+            }
+            stats["degraded"] = degraded
 
     if strategy in ("bm25", "hybrid", "hybrid_rerank"):
         result = await bm25_search(
@@ -145,16 +203,16 @@ async def search(
     if needs_dense:
         assert embedder is not None
         assert vectors is not None
-        [vector] = await embedder.embed([query])
+        assert query_vector is not None
         found = await vectors.search(
-            vector,
+            query_vector,
             org_id=org_id,
             version_ids=versions,
             document_ids=filters.document_ids or None,
             limit=params.candidates,
         )
         rankings["dense"] = found
-        stats["dense"] = {"model": embedder.model_id, "candidates": len(found)}
+        stats["dense"] = {"model": embedder.identity.key, "candidates": len(found)}
 
     if len(rankings) > 1:
         fused = rrf([[c for c, _ in r] for r in rankings.values()], params.rrf_k)
@@ -264,7 +322,7 @@ async def search(
     )
     await session.flush()
     stats["latency_ms"] = latency_ms
-    return SearchOutcome(trace_id, strategy, passages, stats)
+    return SearchOutcome(trace_id, strategy, passages, stats, requested, degraded)
 
 
 __all__ = ["Filters", "Hit", "Params", "Passage", "SearchOutcome", "Strategy", "search"]

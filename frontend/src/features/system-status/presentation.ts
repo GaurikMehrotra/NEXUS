@@ -40,10 +40,12 @@ export function orderedChecks(
   return [...known, ...extra].map((key) => [key, checks[key] as DependencyStatus]);
 }
 
-export const CAPABILITIES: Array<{ key: keyof Meta["features"]; label: string; phase: number }> = [
-  { key: "authentication", label: "Sign-in and organizations", phase: 2 },
-  { key: "documents", label: "Document management", phase: 3 },
-  { key: "retrieval", label: "Hybrid retrieval", phase: 5 },
-  { key: "reranking", label: "Reranking", phase: 5 },
-  { key: "generation", label: "Grounded answers", phase: 6 },
+/** Capabilities of this deployment; `off` says why one is unavailable. */
+export const CAPABILITIES: Array<{ key: keyof Meta["features"]; label: string; off: string }> = [
+  { key: "authentication", label: "Sign-in and organizations", off: "Not configured" },
+  { key: "documents", label: "Document management", off: "Not configured" },
+  { key: "retrieval", label: "Keyword retrieval", off: "Not configured" },
+  { key: "dense_retrieval", label: "Semantic retrieval (embeddings)", off: "Not configured" },
+  { key: "generation", label: "Generated answers", off: "Evidence only" },
+  { key: "reranking", label: "Reranking", off: "Not enabled" },
 ];

@@ -53,6 +53,14 @@ export function SearchPage() {
         </Button>
       </form>
       {search.error ? <Alert tone="danger">{errorMessage(search.error)}</Alert> : null}
+      {data?.degraded ? (
+        <Alert tone="warning" data-testid="search-degraded">
+          {data.degraded.reason === "index_incomplete"
+            ? `Semantic search is not ready: ${data.degraded.versions_without_vectors ?? "some"} readable document version(s) are not yet indexed by the configured model.`
+            : "Semantic search is temporarily unavailable."}{" "}
+          Showing keyword results instead of “{data.degraded.requested}”.
+        </Alert>
+      ) : null}
       {data && data.passages.length === 0 ? <p data-testid="no-results">No readable passages match.</p> : null}
       <ol className="flex flex-col gap-3" data-testid="results">
         {data?.passages.map((p) => (
