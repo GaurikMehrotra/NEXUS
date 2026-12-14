@@ -54,7 +54,20 @@ jobs:
         env:
           NEXUS_MIGRATION_DATABASE_URL: postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus
         run: uv run alembic check
-      - name: Tests with coverage gate
+      - name: Cache the pinned embedding model
+        uses: actions/cache@v6
+        with:
+          path: backend/.model-cache
+          key: bge-small-${{ hashFiles('backend/app/ingestion/model_files.py') }}
+      - name: Prepare and verify the embedding model (pinned revision, SHA-256 checked)
+        env:
+          HF_HUB_DISABLE_XET: "1"
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: uv run python -m app.ingestion.model_files prepare --cache-dir .model-cache
+      - name: Tests with coverage gate (including real BGE inference)
+        env:
+          NEXUS_TEST_MODEL_CACHE: .model-cache
+          NEXUS_TEST_REQUIRE_MODEL: "1"
         run: uv run pytest --cov --cov-report=term-missing
       - name: OpenAPI document is current
         run: |

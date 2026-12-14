@@ -23,6 +23,20 @@ COPY alembic.ini ./
 RUN --mount=type=secret,id=ca_bundle,required=false \
     if [ -f /run/secrets/ca_bundle ]; then export SSL_CERT_FILE=/run/secrets/ca_bundle; fi && \
     uv sync --frozen --no-dev --no-editable
+# The pinned, checksum-verified embedding model (ADR-011), fetched once at build time so
+# the API never downloads weights at startup. Plain HTTPS (no Xet). Build with
+# --build-arg NEXUS_PREPARE_EMBEDDING_MODEL=false for a keyword-only image; such an image
+# must run with NEXUS_EMBEDDING_PROVIDER=none (a local provider then refuses to start).
+ARG NEXUS_PREPARE_EMBEDDING_MODEL=true
+RUN --mount=type=secret,id=ca_bundle,required=false \
+    if [ -f /run/secrets/ca_bundle ]; then export SSL_CERT_FILE=/run/secrets/ca_bundle \
+      REQUESTS_CA_BUNDLE=/run/secrets/ca_bundle; fi && \
+    mkdir -p /app/models && \
+    if [ "$NEXUS_PREPARE_EMBEDDING_MODEL" = "true" ]; then \
+      HF_HUB_DISABLE_XET=1 HF_HUB_DISABLE_TELEMETRY=1 \
+        /app/.venv/bin/python -m app.ingestion.model_files prepare --cache-dir /app/models && \
+      rm -rf /app/models/*/.cache; \
+    fi
 # License texts of everything shipped in the image (docs/licensing, section 6).
 COPY docker/collect_licenses.py /tmp/collect_licenses.py
 RUN /app/.venv/bin/python /tmp/collect_licenses.py /licenses/python
@@ -33,7 +47,8 @@ RUN groupadd --system nexus && useradd --system --gid nexus --no-create-home nex
 WORKDIR /app
 COPY --from=build --chown=root:root /app /app
 COPY --from=build --chown=root:root /licenses /licenses
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    NEXUS_EMBEDDING_CACHE_DIR=/app/models HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
 USER nexus
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 \

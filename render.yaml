@@ -16,6 +16,8 @@ services:
       - { key: NEXUS_DOCS_ENABLED, value: "false" }
       - { key: NEXUS_AUTH_MODE, value: jwks }
       - { key: NEXUS_AUTH_AUDIENCE, value: authenticated }
+      # Keyword-only on the free plan: the API with BGE Small loaded measured ~420-455 MB RSS
+      # (docs/free-tier-constraints.md), too close to the 512 MB limit to claim it fits.
       - { key: NEXUS_EMBEDDING_PROVIDER, value: none }
       - { key: NEXUS_GENERATOR_PROVIDER, value: none }
       - { key: NEXUS_WORKER_INPROCESS, value: "true" }
