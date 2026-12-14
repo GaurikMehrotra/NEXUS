@@ -177,7 +177,7 @@ Check: `current_version_id` may be set only to a version of the same document (e
 | page_count | integer | null |
 | extraction_meta | jsonb | parser versions, warnings, table count; no content |
 | chunking_config | jsonb | snapshot of parameters + config version |
-| embedding_model | text | e.g. model ID + revision + dimension |
+| embedding_model | text | model name of the provider that last embedded the version; the authoritative per-model record is `version_embeddings` |
 | uploaded_by | uuid | FK users |
 | created_at, completed_at | timestamptz | |
 
@@ -283,6 +283,19 @@ Index: `(priority, run_after) WHERE status = 'queued'`; `(lease_expires_at) WHER
 - Chunk IDs are `uuid5(version_id, "chunks_v1:" + ordinal)`; Qdrant point payloads hold only `org_id`, `document_id`, `version_id` (ADR-008).
 
 **Retrieval tables (Phase 5).** `retrieval_traces(id, org_id, user_id, strategy, query_hash, params, stats, results, acl_epoch, latency_ms, created_at)` stores identifiers and scores only: no passage text and no query text (a SHA-256 and the analyzed stems in `stats`). `evaluation_runs(id, org_id, user_id, dataset, k, params, results, created_at)` stores metrics. Both have forced row-level security. `nexus.authorized_versions_among(user, org, versions[])` applies the `authorized_versions` rule to a given set (a test asserts equality).
+
+**`version_embeddings`** (migration 0009, [ADR-011](adr/011-embedding-models-and-index-identity.md)) — one row per (version, embedding model identity), written only after that version's vectors are stored in the model's Qdrant collection and counted. Tenant RLS (forced).
+
+| Column | Type | Notes |
+|---|---|---|
+| org_id, version_id | uuid | FK `(org_id, version_id)` → `document_versions` ON DELETE CASCADE; PK `(version_id, embedding_key)` |
+| embedding_key | text | `provider:model@revision:dims:vN` |
+| provider, model, model_revision | text | e.g. `local`, `BAAI/bge-small-en-v1.5`, pinned commit |
+| dimensions, format_version | integer | > 0 |
+| chunk_count | integer | vectors stored and verified |
+| embedded_at | timestamptz | |
+
+Reprocessing a version deletes its rows (and its vectors in every model's collection); dense retrieval requires a row for the active model for every readable version.
 
 ### 3.4 Conversations and answers (Phase 6)
 

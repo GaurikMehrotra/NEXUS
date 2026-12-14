@@ -40,7 +40,10 @@ CI enforcement: `scripts/check_licenses.py` runs on every pull request over the 
 | qdrant-client | 1.20.0 | Apache-2.0 | vector DB client | |
 | fastembed | 0.9.1 | Apache-2.0 | local embeddings | model weights licensed separately (§4) |
 | onnxruntime | 1.32.0 | MIT | model inference | |
-| tokenizers | 0.23.3 | Apache-2.0 | tokenization (via fastembed) | |
+| tokenizers | 0.23.3 | Apache-2.0 | tokenization (via fastembed; truncation count) | |
+| huggingface-hub / hf-xet | 1.33.0 / 1.8.2 | Apache-2.0 | model download at build time only (`model_files prepare`) | |
+| py-rust-stemmers | 0.1.8 | MIT (LICENSE file in the wheel; metadata declares none) | transitive (fastembed) | licence-check exception **pending owner approval** |
+| mmh3, loguru, flatbuffers, fsspec, pyyaml, tqdm | — | MIT / MIT / Apache-2.0 / BSD-3-Clause / MIT / MPL-2.0 AND MIT | transitive (fastembed, onnxruntime) | |
 | snowballstemmer | 3.2.1 | BSD-3-Clause | BM25 analyzer | |
 | boto3 | 1.44.21 | Apache-2.0 | S3-compatible storage | |
 | pyjwt / cryptography | 2.15.1 / 51.0.1 | MIT / Apache-2.0 OR BSD-3-Clause | JWT verification | |
@@ -86,14 +89,15 @@ Phase 1 review of the full resolved npm tree (`pnpm licenses list`):
 
 Version numbers above are the latest published at the check date; Phase 1 pins exact versions in lockfiles, which may differ.
 
-## 4. Models (to be reviewed before download)
+## 4. Models (reviewed before download)
 
 Per the owner's requirement, no model is downloaded until this table has its row completed and approved.
 
 | Purpose | Candidate | Publisher | License | Size | Runtime | Status |
 |---|---|---|---|---|---|---|
-| Dense embeddings | to be selected in Phase 4 (e.g. a small English bi-encoder supported by FastEmbed) | — | must be permissive | — | CPU, ONNX | **Not reviewed** |
-| Local reranker (dev) | to be selected in Phase 5 | — | must be permissive | — | CPU, ONNX | **Not reviewed** |
+| Dense embeddings (default) | `BAAI/bge-small-en-v1.5`, quantized ONNX export `Qdrant/bge-small-en-v1.5-onnx-Q` @ `aa8f8b060edb00e03bfdd08813a2949946c8ba55` (SHA-256 per file in `backend/app/ingestion/model_files.py`) | BAAI (export: Qdrant) | MIT | 67.2 MB, 384 dims, 512-token input | CPU, ONNX (FastEmbed) | **Approved by the owner**; shipped in the API image ([ADR-011](../adr/011-embedding-models-and-index-identity.md)) |
+| Dense embeddings (optional) | `gemini-embedding-001`, 768 dims | Google | API terms (paid tier only for real documents) | hosted | Gemini API | **Approved by the owner, optional**; never called live in development |
+| Reranker | — | — | — | — | — | **Not approved**; nothing installed |
 
 ## 5. Services and their terms (not code dependencies)
 

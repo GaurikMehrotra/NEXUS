@@ -1,6 +1,6 @@
 # NEXUS Project Status
 
-Last updated: 2026-12-09
+Last updated: 2026-12-14
 
 | Phase | Name | Status | Branch / PR |
 |---|---|---|---|
@@ -8,17 +8,41 @@ Last updated: 2026-12-09
 | 1 | Infrastructure and foundations | **Approved, merged** | [PR #2](https://github.com/GaurikMehrotra/NEXUS/pull/2) |
 | 2 | Authentication and multi-tenancy | **Approved, merged** | [PR #3](https://github.com/GaurikMehrotra/NEXUS/pull/3) |
 | 3 | Document management and access control | **Approved, merged** | [PR #4](https://github.com/GaurikMehrotra/NEXUS/pull/4) |
-| 4 | Ingestion pipeline | **In review** (embedding model awaiting owner approval) | `phase-4/ingestion` |
-| 5 | Retrieval engine | **In progress** (BM25 complete; model strategies pending embedding approval); stacked on PR #5 | `phase-5/retrieval` |
-| 6 | Grounded answering | Not started | — |
-| 7 | Security hardening | Not started | — |
-| 8 | Enterprise administration | Not started | — |
-| 9 | Advanced features | Not started | — |
-| 10 | UI polish and product experience | Not started | — |
-| 11 | Evaluation and optimization | Not started | — |
-| 12 | Deployment and launch | Not started | — |
+| 4 | Ingestion pipeline | **Merged** | [PR #5](https://github.com/GaurikMehrotra/NEXUS/pull/5) |
+| 5 | Retrieval engine | **Merged** | [PR #6](https://github.com/GaurikMehrotra/NEXUS/pull/6) |
+| 6 | Grounded answering | **Merged** | [PR #7](https://github.com/GaurikMehrotra/NEXUS/pull/7) |
+| 7 | Security hardening | **Merged** | [PR #8](https://github.com/GaurikMehrotra/NEXUS/pull/8) |
+| 8 | Enterprise administration | **Merged** | [PR #9](https://github.com/GaurikMehrotra/NEXUS/pull/9) |
+| 9 | Advanced features | **Merged** | [PR #10](https://github.com/GaurikMehrotra/NEXUS/pull/10) |
+| 10 | UI polish and product experience | **Merged** | [PR #11](https://github.com/GaurikMehrotra/NEXUS/pull/11) |
+| 11 | Evaluation and optimization | **Merged** | [PR #12](https://github.com/GaurikMehrotra/NEXUS/pull/12) |
+| 12 | Deployment and launch | **Merged** (deployment itself not performed) | [PR #13](https://github.com/GaurikMehrotra/NEXUS/pull/13) |
+| — | Approved embedding models (BGE Small local; optional paid Gemini) | **In review** | `feature/semantic-embeddings-bge` |
 
-The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are extracted, chunked and keyword-indexed by a background worker (status `partially_processed`; `completed` once an embedding model is approved and enabled). Retrieval and answers arrive in Phases 5–6. Nothing is deployed.
+The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are extracted, chunked, keyword-indexed and embedded with the local `BAAI/bge-small-en-v1.5` model by a background worker (status `completed`; `partially_processed` when embeddings are switched off with `NEXUS_EMBEDDING_PROVIDER=none`). Keyword, dense and hybrid retrieval and grounded answers are available; reranking is not (no reranker is approved). Nothing is deployed.
+
+## Embedding models (ADR-011) evidence — in review
+
+Design: [ADR-011](adr/011-embedding-models-and-index-identity.md). Checks run on 2026-12-13/14 in the development container against real PostgreSQL 17, Qdrant 1.20.3 and versitygw.
+
+| Criterion | Evidence |
+|---|---|
+| Real BGE inference | `tests/unit/test_bge_real_model.py` (9): 384-dimension normalized vectors, deterministic, batch-invariant, query instruction applied, semantic neighbours above unrelated text, long input truncated (not rejected) and counted. Runs from the pinned, checksum-verified cache; CI prepares the cache and *requires* these tests (`NEXUS_TEST_REQUIRE_MODEL=1`) |
+| Adapters and configuration | `tests/unit/test_embedding.py` (40): identity and collection names, vector validation (count, dimensions, NaN/inf, all-zero), empty and batched input, settings validation (no unapproved model/dimension, Gemini needs key **and** paid-tier flag, key is a secret), tampered or missing model files refused. **Gemini: mocked transport only** (task types, 768 dims, header key, 100-text batches, retries with bounded backoff and capped `Retry-After`, no retry on 4xx, malformed responses, no text or key in logs) |
+| Index identity and isolation | `tests/integration/test_embeddings.py` (24): per-model collection with identity metadata and payload indexes; a collection built for another model, or without identity, is refused; wrong-size vectors refused; reprocessing and deletion remove vectors from every model's collection; dense search confined to the caller's organization |
+| Migration | model switch re-embeds into a new collection and keeps the old one; bounded batches without double-queuing; interrupted job retried without duplicates; job for another model refused; chunks rewritten during embedding are never recorded; status and audited reindex endpoints (admin only) |
+| Degraded modes | an embedding outage or incomplete index falls back to keyword retrieval with `degraded` in the response and a UI notice; another model's vectors are never used; no restricted document returned in any mode; dense neighbours alone never count as evidence for an answer |
+| Golden set v2 (real BGE) | dense Recall@5 1.000 vs BM25 0.961, MRR 0.976 vs 0.912, 0 restricted leaks in every strategy; see [evaluation-report.md](evaluation-report.md#bge-small-dense-and-hybrid-adr-011) |
+| Resources | API container with the model: 371 MiB idle, 384 MiB peak under 8 concurrent hybrid searches; query embedding p50 4.5 ms (4 threads) / 14 ms (1 thread); see [free-tier-constraints.md](free-tier-constraints.md#measured-embedding-costs-bge-small-adr-011) |
+| Gates | `ruff`, `ruff format`, `mypy --strict`: clean. `pytest` with real-model tests: 605 passed, coverage 93 %. `alembic` upgrade/downgrade/upgrade and `alembic check` clean. `pnpm lint`, `tsc`, Vitest (124), `pnpm build`, Playwright smoke (82) and full-stack (10, real API with the model): passed. `pip-audit`: no known vulnerabilities. Licence allow-list: passes with one recorded exception pending owner approval (`py_rust_stemmers`, MIT file in the wheel, no metadata) |
+
+### Not verified / open (embeddings)
+
+- **Gemini embeddings have never been called live** (no paid-tier key was available); only a mocked transport was tested.
+- **Render Free compatibility is not claimed.** The API with the model measured 371–455 MiB RSS against a 512 MB limit, on a 4-core development CPU (Render Free has a fraction of one CPU). `render.yaml` keeps `NEXUS_EMBEDDING_PROVIDER=none`.
+- Chunks of up to 400 words can exceed BGE's 512-token input (dense numeric text: ~820 tokens); their tail is not in the vector (BM25 still indexes it). Ingestion reports `truncated_inputs`. Chunk size was not changed.
+- The golden corpus is small (38 chunks) and lexically friendly; dense precision@5 is lower than BM25 (0.23 vs 0.50) because dense always fills the result list, and injection-category MRR is lower (0.87 vs 1.00).
+- Old collections are not removed automatically; see the reindex runbook.
 
 ## Phase 5 evidence (in progress)
 
@@ -34,7 +58,7 @@ The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) 
 
 ### Not verified / open in Phase 5
 
-- **`dense`, `hybrid` and `hybrid_rerank` are not operational**: no embedding model or reranker is installed (awaiting approval, see Phase 4). They are implemented against interfaces and exercised only with test doubles; the evaluation reports them as unavailable. No vector or hybrid result has been measured.
+- ~~`dense` and `hybrid` are not operational~~: superseded by the embedding work above (BGE Small). `hybrid_rerank` remains unavailable: no reranker is approved.
 - The authorized-set cost (about 0.15 ms per document) dominates latency at 10 000 documents.
 - Per-organization retrieval configuration and the side-by-side compare endpoint are not built.
 - The golden set is small and lexically friendly; its BM25 numbers are a baseline, not a quality claim.
@@ -57,7 +81,7 @@ Checks run on 2026-12-09 against real PostgreSQL, Qdrant and versitygw; CI resul
 
 ### Not verified / open in Phase 4
 
-- **Embedding model: not selected, nothing downloaded.** The pipeline runs keyword-only (`NEXUS_EMBEDDING_PROVIDER=none`); versions end `partially_processed`. The local provider adapter, real embedding timings and Qdrant memory with real vectors need the owner's approval of a specific model (proposal in the Phase 4 report).
+- ~~Embedding model: not selected~~ (superseded: BGE Small approved and implemented, see the embedding section above). At the time of Phase 4 the pipeline ran keyword-only (`NEXUS_EMBEDDING_PROVIDER=none`); versions end `partially_processed`. The local provider adapter, real embedding timings and Qdrant memory with real vectors need the owner's approval of a specific model (proposal in the Phase 4 report).
 - Vector indexing is tested with a deterministic test double, not a real model.
 - Measurements use a synthetic corpus; Qdrant memory is a process RSS delta and is noisy.
 
@@ -165,7 +189,7 @@ Checks run on 2026-12-09 in the development container.
 
 ## Open items carried forward
 
-- Embedding model (Phase 4, proposal pending owner approval) and local reranker (Phase 5) must be approved before any download; network access to Hugging Face to be requested then.
+- Embedding model: approved and implemented (ADR-011). A reranker is **not approved**; nothing reranker-related is installed.
 - Real Supabase, Qdrant Cloud, Gemini, Cohere and Langfuse integrations cannot be exercised from the current development environment (network policy); they are verified in Phase 12 or when access is granted.
 - Copyright holder in `NOTICE` is "The NEXUS Authors"; the owner may replace it with a personal name.
 

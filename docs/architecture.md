@@ -45,7 +45,7 @@ flowchart LR
 | Auth | local dev signer (non-production only) | Supabase Auth | any OIDC provider (JWKS) |
 | Object storage | Versity Gateway `versity/versitygw:v1.12.0` (Apache-2.0) | Supabase Storage (S3 API) | Cloudflare R2, AWS S3 |
 | Vector index | `qdrant/qdrant` | Qdrant Cloud Free | self-hosted Qdrant |
-| Embeddings | FastEmbed (local ONNX) | FastEmbed, or a hosted embedding API if Render CPU is too slow | any `Embedder` |
+| Embeddings | `BAAI/bge-small-en-v1.5` via FastEmbed (local ONNX, pinned and verified, in the image) | keyword-only on Render Free (BGE not shown to fit); BGE on a larger instance, or paid-tier `gemini-embedding-001` | one model per provider; one Qdrant collection per model ([ADR-011](adr/011-embedding-models-and-index-identity.md)) |
 | Generation | fake / local / Gemini | Gemini free tier, or evidence-only mode | any `Generator` |
 | Reranking | none / local cross-encoder | none or Cohere trial | any `Reranker` |
 | Tracing | no-op | Langfuse Hobby | any `Tracer` |
@@ -159,10 +159,10 @@ The authorized version set `V` is computed once per request from PostgreSQL. It 
 
 | Strategy | Mechanism | Notes |
 |---|---|---|
-| `dense` | Qdrant cosine kNN over chunk embeddings, filter `org_id` + `version_id ∈ V` | model and dimension recorded per version |
+| `dense` | Qdrant cosine kNN over chunk embeddings in the active model's collection, filter `org_id` + `version_id ∈ V` | runs only if every version in `V` has a `version_embeddings` row for the active model; otherwise, or if the model fails, keyword retrieval with an explicit `degraded` report ([ADR-011](adr/011-embedding-models-and-index-identity.md)) |
 | `bm25` | **Exact Okapi BM25 computed in PostgreSQL over the chunks of `V`** (term statistics from the authorized corpus only) | see [ADR-002](adr/002-exact-bm25-in-postgres.md) for formula and semantics |
 | `hybrid` | Reciprocal Rank Fusion of `dense` and `bm25`: `score(d) = Σ 1/(k + rank_i(d))`, default `k = 60` | implemented in application code so every rank is traceable |
-| `hybrid_rerank` | `hybrid`, then rerank top-N authorized passages | reranker sees only authorized text |
+| `hybrid_rerank` | `hybrid`, then rerank top-N authorized passages | reranker sees only authorized text; **no reranker is approved**, so this returns 409 |
 
 Configurable per organization (admins) and per request in evaluation: `top_k`, `candidates_per_retriever`, `rrf_k`, `min_dense_score`, `min_bm25_score`, `rerank_top_n`, `min_rerank_score`, BM25 `k1`/`b`, strategy, embedding model (read-only once indexed).
 
@@ -189,7 +189,7 @@ Citations are validated server-side: the model may only reference passage marker
 | Store | Holds | Authoritative for |
 |---|---|---|
 | PostgreSQL (schema `nexus`) | tenants, users, memberships, grants, elevations, documents, versions, **chunk text and provenance**, BM25 postings, jobs, conversations, traces, audit, usage, evaluation | everything except binary files and dense vectors |
-| Qdrant (one collection per embedding model) | point ID = chunk ID, vector, payload `{org_id, document_id, version_id}` | nothing; it is a rebuildable index |
+| Qdrant (one collection per embedding model identity, e.g. `nexus_chunks_bge_small_384`, identity in collection metadata) | point ID = chunk ID, vector, payload `{org_id, document_id, version_id}` | nothing; it is a rebuildable index (`embed_version` jobs re-embed from PostgreSQL chunk text) |
 | Object storage (private bucket) | original uploaded files at `org/{org_id}/doc/{doc_id}/ver/{version_id}` | file bytes (checksum in Postgres) |
 
 Qdrant and BM25 postings can be rebuilt from PostgreSQL + object storage at any time (`reindex` job).

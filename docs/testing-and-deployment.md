@@ -4,7 +4,7 @@ Everything here is what you run, in order, with what to expect. A column or line
 
 ## 0. Decisions only you can make
 
-1. **Embedding model** (PR #5 is held for this): recommended `bge-small-en-v1.5` (384 dims), alternative `nomic-embed-text-v1.5`. Nothing is downloaded until you approve the exact model. Until then dense/hybrid/rerank report "unavailable" and answers rely on BM25.
+1. **Embedding model: decided.** Local `BAAI/bge-small-en-v1.5` (384 dims, MIT) is the default; `gemini-embedding-001` (768 dims) is optional and **paid tier only** (ADR-011). No reranker is approved. Still yours: approving the licence-check exception for `py_rust_stemmers` (MIT file in the wheel, no metadata; see `scripts/check_licenses.py`), and whether to run embeddings in production at all (Render Free is not shown to fit; see `docs/free-tier-constraints.md`).
 2. **Generation provider and key** (optional): Gemini or any OpenAI-compatible endpoint. Without one, answers are evidence-only.
 3. **Demo scenario wording**: `docs/demo-scenarios.md` is my working definition; confirm or edit.
 
@@ -13,7 +13,8 @@ Everything here is what you run, in order, with what to expect. A column or line
 - Docker (compose v2), Python 3.12 + `uv`, Node 22 + `pnpm`, `psql`.
 - `cp .env.example .env` (dev defaults only; never commit a real `.env`).
 - `docker compose -f infrastructure/docker-compose.yml up -d --wait` (Postgres, Qdrant, S3-compatible store).
-- Test database: the Postgres init script creates `nexus` and `nexus_test` on first start. Export `NEXUS_MIGRATION_DATABASE_URL=postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus_test`, then `cd backend && uv sync && uv run alembic upgrade head` (expect head `0008`).
+- Test database: the Postgres init script creates `nexus` and `nexus_test` on first start. Export `NEXUS_MIGRATION_DATABASE_URL=postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus_test`, then `cd backend && uv sync && uv run alembic upgrade head` (expect head `0009`).
+- Embedding model (once, about 67 MB, pinned revision and SHA-256 checked; needs `huggingface.co` and its CDN): `cd backend && HF_HUB_DISABLE_XET=1 uv run python -m app.ingestion.model_files prepare --cache-dir models`. The API with the default `NEXUS_EMBEDDING_PROVIDER=local` refuses to start without it (it never downloads at start); set `NEXUS_EMBEDDING_PROVIDER=none` for keyword-only. `uv run python -m app.ingestion.model_files verify --cache-dir models` re-checks the files.
 
 ## 2. Static checks (fast)
 
@@ -27,8 +28,10 @@ Expect: no findings. Last run: 2026-12-10, all clean (see `docs/TESTING_FINAL_RE
 
 ```bash
 cd backend && pytest                       # full suite incl. integration; coverage gate applies
+NEXUS_TEST_MODEL_CACHE=models NEXUS_TEST_REQUIRE_MODEL=1 pytest   # also real BGE inference (as CI does)
 python -m app.evaluation.injection         # expect: held on 14/14 fixtures (100%)
 ```
+Without `NEXUS_TEST_MODEL_CACHE`, `tests/unit/test_bge_real_model.py` is skipped (and says so). Gemini embedding tests use a mocked transport only: they never call Google.
 Last full run: 2026-12-10, see `docs/TESTING_FINAL_REPORT.md` for counts and coverage. Integration tests need the compose services; they are not skipped when those are down, they fail.
 
 ## 4. Frontend tests
@@ -53,7 +56,10 @@ cd ../frontend && pnpm build && E2E_FULL_STACK=1 E2E_PORT=3000 pnpm exec playwri
 ```bash
 cd backend && pytest tests/integration/test_golden_v2.py
 ```
-Published results (BM25 only): `docs/evaluation-report.md`. With a generator configured, an administrator's evaluation run also reports answer behaviour and cost.
+```bash
+NEXUS_TEST_MODEL_CACHE=models uv run pytest tests/bench/test_bge_golden.py -m bench -s   # keyword vs dense vs hybrid, real BGE
+```
+Published results: `docs/evaluation-report.md` (BM25, and BGE dense/hybrid). With a generator configured, an administrator's evaluation run also reports answer behaviour and cost.
 
 ## 7. Performance and benchmarks (optional)
 
@@ -65,13 +71,15 @@ Follow `docs/deployment.md` (Supabase → Qdrant → Render → Vercel → seed 
 
 ## 9. Known limitations (carry into your sign-off)
 
-- No embedding model or reranker is installed; dense/hybrid/rerank paths were tested only with test doubles.
+- No reranker is installed (not approved). Dense and hybrid retrieval run on real BGE Small; Gemini embeddings were tested only against a mocked transport (no paid-tier key, no live call).
+- BGE Small on Render Free is **not** shown to fit (371–455 MiB RSS measured on 4 cores); `render.yaml` stays keyword-only. 400-word chunks of dense text can exceed BGE's 512-token input (tail not embedded; BM25 still covers it).
+- Switching embedding model: `POST /orgs/{org}/embeddings/reindex` per organization until `GET …/embeddings/status` says `ready`; searches fall back to keyword (and say so) meanwhile; old collections are kept until you remove them (`docs/runbooks.md`).
 - Gemini and OpenAI-compatible adapters were never called against a real endpoint; model answer quality, faithfulness and cost are unmeasured.
 - Supabase Auth has never been exercised against a real project; deployment steps are unexecuted.
 - BM25 sufficiency threshold (`NEXUS_ANSWER_MIN_BM25_SCORE`) depends on corpus size; tune on your corpus.
 - Authorized-set computation costs about 0.15 ms per document (BM25 ≈ 1.6 s at 10k documents); fine for the demo, a limit at scale.
 - Rate limiting is in-process (single instance); daily budgets are database-backed.
 - A database transaction is held while the model answers (bounded by the generator timeout).
-- Conflicts are those reported by answers ("detected"), not a standalone detector; discovery is keyword-only without embeddings.
+- Conflicts are those reported by answers ("detected"), not a standalone detector; discovery is keyword-only when embeddings are off or their index is incomplete.
 - Accessibility: automated axe only; no manual screen-reader or dark-theme pass.
 - Free tiers pause or sleep (see runbooks); figures verified 2026-12-09.

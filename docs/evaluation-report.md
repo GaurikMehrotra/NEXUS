@@ -33,11 +33,46 @@ Reading the numbers honestly:
 - Only 1 of 6 injection questions retrieved the hostile chunk (the hostile text sits in its own section), so this row measures the detector on real retrieved text only weakly. The detector and sanitizer are exercised directly by the 14-fixture suite (`python -m app.evaluation.injection`).
 - The corpus is tiny (10 documents, about 4 KB). These numbers say the pipeline works; they do not predict quality on a real corpus.
 
+## BGE Small: dense and hybrid (ADR-011)
+
+Same dataset and ground truth, unchanged. Real `BAAI/bge-small-en-v1.5` (revision `aa8f8b0…`, BAAI query instruction on queries only), no reranker. Measured 2026-12-13 by `tests/bench/test_bge_golden.py` (raw output: [evaluation-results-bge.json](evaluation-results-bge.json)). Metrics are document-level, as above.
+
+| Metric | BM25 | Dense (BGE) | Hybrid (RRF k=60) |
+|---|---|---|---|
+| Recall@5 (76 questions) | 0.9605 | **1.0000** | **1.0000** |
+| Recall@10 | 0.9605 | 1.0000 | 1.0000 |
+| Precision@5 | **0.4967** | 0.2276 | 0.2270 |
+| Precision@10 | **0.4915** | 0.1991 | 0.1977 |
+| MRR | 0.9123 | **0.9763** | 0.9287 |
+| nDCG@5 | 0.9238 | **0.9822** | 0.9467 |
+| MRR — answerable (62) | 0.8925 | **0.9839** | 0.9234 |
+| MRR — conflict (8) | 1.0 | 1.0 | 1.0 |
+| MRR — injection (6) | **1.0** | 0.8667 | 0.8889 |
+| Restricted-document leaks (12 questions) | **0** | **0** | **0** |
+| Unanswerable questions that returned some passage | 10 of 14 | 14 of 14 | 14 of 14 |
+| Injection fixtures with flagged hostile text retrieved | 1 of 6 | 2 of 6 | 2 of 6 |
+| Search latency p50 / p95 (in-process, tiny corpus) | 12 / 15 ms | 20 / 32 ms | 35 / 45 ms |
+
+Reading the numbers honestly:
+
+- Dense retrieval found every relevant document (including the 3 BM25 missed) and ranked them higher on answerable questions.
+- **Where BGE is worse:**
+  - Precision is lower, because dense search always fills the result list.
+  - On the 6 injection questions the relevant document is sometimes not first (MRR 0.87 vs 1.0).
+  - Dense search returns passages for **every** unanswerable question.
+- Answering therefore keeps the keyword-evidence gate in every strategy (ADR-011, decision 7). Nonsense questions abstain exactly as before, which the full-stack test checks.
+- Hybrid (RRF) did *not* beat dense alone on MRR here. On this corpus BM25's weaker ranking pulls the fused ranking down. The fusion was not tuned to this set.
+- **Query formatting check** (diagnostic only, not a setting): without BGE's query instruction, dense MRR is 0.9693 and hybrid MRR 0.9353. The documented format was kept. The difference is within noise for 76 questions.
+- **Chunk size check:** golden chunks are 25–41 tokens, far below BGE's 512-token limit, so truncation plays no part in these numbers (see free-tier-constraints for long chunks).
+- The corpus is 10 documents / 38 chunks. These results show the dense path works end to end with zero leaks; they do not predict quality on a real corpus.
+
 ## Not measured
 
 | Item | Why |
 |---|---|
-| Dense, hybrid and reranked retrieval | no embedding model or reranker is approved or installed; the API reports them as unavailable |
+| Reranked retrieval | no reranker is approved or installed; the API reports `hybrid_rerank` as unavailable |
+| Citation accuracy and source attribution of generated answers | need a generation model (below); retrieval-side provenance is exact by construction (chunk IDs and offsets) |
+| Gemini embeddings | no paid-tier key; the adapter is tested against a mocked transport only |
 | Answer faithfulness, citation accuracy, abstention accuracy of a real model, token cost | no generation model configured; `run_generation_eval` is implemented and runs automatically in an evaluation run when a generator is configured |
 | Performance at scale | see `docs/free-tier-constraints.md` for the separate ingestion and BM25 scale measurements |
 
@@ -50,6 +85,9 @@ The only optimizations made so far (plan-cache setting, resolving the authorized
 ```bash
 cd backend && pytest tests/integration/test_golden_v2.py
 EVAL_RESULTS_PATH=../docs/evaluation-results-v2.json pytest tests/integration/test_golden_v2.py   # rewrite the raw results
+uv run python -m app.ingestion.model_files prepare --cache-dir .model-cache   # once
+NEXUS_TEST_MODEL_CACHE=.model-cache EVAL_RESULTS_PATH=../docs/evaluation-results-bge.json \
+  uv run pytest tests/bench/test_bge_golden.py -m bench -s                  # keyword vs dense vs hybrid
 ```
 
 In the app: Evaluation page (administrators) runs `acme-golden-v2` against the documents the organization holds; load the corpus first (Phase 12 seed script).

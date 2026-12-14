@@ -14,7 +14,7 @@ Target: **$0 per month** for the public portfolio deployment, no paid API requir
 | **Cohere trial** — reranking | Low monthly call cap; trial keys restricted to non-production use | Cannot be relied on in a public demo | Default reranker on the free deployment is **none**; Cohere is optional and labelled; local reranker for development and evaluation |
 | **Langfuse Hobby** — tracing | Monthly event/unit cap; short data retention; few seats | Traces may be dropped when the cap is hit | Optional; NEXUS keeps its own traces and usage in Postgres, so dashboards never depend on Langfuse |
 | **GitHub Actions** | Free for public repositories on standard runners; private repositories have a monthly minute allowance; scheduled workflows may be delayed and are disabled after 60 days without repository activity | Scheduled wake-ups are unreliable | Documented as best-effort; nothing correctness-critical depends on them |
-| **Hugging Face** (model download) | Free downloads; rate limits for anonymous access | Model fetch at build/start time | Models are downloaded at image build time (or cached) after license review, not at request time |
+| **Hugging Face** (model download) | Free downloads; rate limits for anonymous access | Model fetch at build time | The approved model is downloaded at image build time (or into a CI cache) from a pinned revision and checksum-verified; never at start or request time. Plain HTTPS (`HF_HUB_DISABLE_XET=1`) |
 
 ## Corpus budget for the public demo (initial targets, verified in Phase 4/12)
 
@@ -62,6 +62,38 @@ Measured with `pytest tests/bench -m bench -s` on the development container (sha
 - Two fixes found by measurement: the scoring parameters must be cast to `float8` (an integer-typed bind parameter silently changed scores), and the query needs a custom plan (`plan_cache_mode = force_custom_plan`; a cached generic plan was 2.5× slower). Revalidating the few retrieved candidates uses `authorized_versions_among`, which costs O(candidates), not O(documents).
 
 
+
+## Measured embedding costs (BGE Small, ADR-011)
+
+Measured 2026-12-13 on the development container: Intel Xeon @ 2.30 GHz, **4 cores**, shared, no GPU. Model: `BAAI/bge-small-en-v1.5` (quantized ONNX export, revision `aa8f8b0…`) through FastEmbed 0.9.1 / onnxruntime 1.32. Reproduce with `cd backend && uv run python -m tests.bench.measure_bge --cache-dir DIR [--threads N] [--batch-size N]`; each mode runs in a fresh interpreter.
+
+| Quantity | Measured |
+|---|---|
+| Download / model files on disk | 67,179,163 bytes (five pinned files; `model_optimized.onnx` 66.5 MB) |
+| Image size | `/app` grows from 202 MB to 470 MB: +65 MB model, about +200 MB of site-packages (onnxruntime 78 MB, tokenizers, huggingface_hub, hf-xet …) |
+| Process RSS, Python + API imports | 210 MB (174 MB without fastembed installed: `qdrant_client` imports it when present) |
+| Model initialisation | 0.18–0.33 s; RSS after load **420 MB** (+210 MB) |
+| Single query embedding (warm) | p50 **4.5 ms** / p95 7.8 ms with 4 threads; p50 14.3 ms / p95 15.6 ms with 1 thread; first query 15–35 ms |
+| Document throughput, golden chunks (25–41 tokens) | 144 chunks/s (4 threads), 59 chunks/s (1 thread), CPU utilisation ≈ threads |
+| Document throughput, 400-word dense chunks (truncated at 512 tokens) | 16–18 chunks/s (4 threads), 5 chunks/s (1 thread) at batch size 1 |
+| Peak RSS by ONNX batch size (400-word chunks, 1 thread) | batch 1: **454 MB**; 4: 551; 8: 679; 16: 935; 32: **1,070 MB**. Batch 1 was also the fastest (no padding to the longest text), so it is the default (`NEXUS_EMBEDDING_BATCH_SIZE=1`) |
+| Concurrency | inference is serialized (one batch at a time per process); 32 concurrent queries: 0.16 s (4 threads) / 0.39 s (1 thread); RSS after mixed document + query load 424 MB |
+| Full API container (`docker run`, in-process worker, model loaded) | idle **371 MiB**; ingesting 31 small documents: peak 378 MiB; 400 hybrid searches at 8 concurrent: peak **384 MiB**, search latency p50 179 ms / p95 242 ms (sequential: p50 31 ms / p95 48 ms) |
+| Qdrant disk per 384-d point (with payload indexes, before optimisation, WAL included) | ≈ 4.0 KB (raw vector 1.5 KB); 10,000 points ≈ 39 MB |
+
+**Token lengths.** BGE truncates at 512 tokens (`[CLS]`/`[SEP]` included). NEXUS chunks target 220 and cap at 400 *analyzer* words:
+- Golden-corpus chunks are short: median 25 tokens, max 41, none over 512.
+- The corpus's own prose cut into 400-word windows: 490 tokens.
+- Dense numeric policy text at 400 words: **~820 tokens**, so roughly the second third of such a chunk is not represented in its vector (BM25 still indexes all of it).
+
+Ingestion records `truncated_inputs` per version. Chunk size was not changed in this work.
+
+**Render Free.** These figures do **not** establish compatibility:
+- The container sits at 371–455 MiB against a 512 MB limit.
+- Render Free has a fraction of one CPU; at 1 thread, a 400-word chunk takes ~0.2 s here, and it would be slower there.
+- Cold starts add model load.
+
+`render.yaml` keeps `NEXUS_EMBEDDING_PROVIDER=none`. Running BGE in production needs an instance with more memory and CPU, or a separate worker, measured on that instance.
 
 ## Verified figures (2026-12-09)
 
