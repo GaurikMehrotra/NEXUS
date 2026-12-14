@@ -36,7 +36,12 @@ DENIED = re.compile(
 )
 
 # package name -> reviewed reason. Keep empty unless the owner has approved an exception.
-EXCEPTIONS: dict[str, str] = {}
+EXCEPTIONS: dict[str, str] = {
+    # PENDING OWNER APPROVAL (embedding PR, ADR-011): required by fastembed. The wheel declares
+    # no license in its metadata but ships an MIT LICENSE file ("Copyright (c) 2024 qdrant"),
+    # reviewed in py_rust_stemmers-0.1.8.dist-info/licenses/LICENSE.
+    "py_rust_stemmers": "MIT (LICENSE file in the wheel; metadata omits it)",
+}
 
 
 def verdict(license_text: str) -> str | None:

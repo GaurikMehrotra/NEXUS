@@ -37,3 +37,7 @@ blob-report/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Embedding model cache (prepared by app.ingestion.model_files; never committed)
+backend/models/
+backend/.model-cache/

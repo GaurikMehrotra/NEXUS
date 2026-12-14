@@ -55,6 +55,9 @@ def make_settings(**overrides: Any) -> Settings:
         "s3_secret_access_key": "nexus-dev-secret-key-only",
         "cors_origins": ["http://localhost:3000"],
         "health_check_timeout_seconds": 2.0,
+        # Tests inject a deterministic embedder where they need one; the real model is
+        # exercised by the tests marked ``real_model``.
+        "embedding_provider": "none",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)
