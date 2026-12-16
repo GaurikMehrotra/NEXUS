@@ -23,7 +23,7 @@ Date: 2026-12-09
 | Existing code, deps, config | **None.** No architecture, no lockfiles, no CI, no `.gitignore`, no license |
 | Conflicts with proposed stack | None from existing code. `README.md` will be replaced in Phase 1 |
 
-### 1.2 Development container (this Claude Code cloud session)
+### 1.2 Development container (cloud build session)
 
 | Tool | Version | Notes |
 |---|---|---|
