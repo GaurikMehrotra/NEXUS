@@ -4,3 +4,7 @@
 4022e1dc3f3ca7363720ea8785b25a9f56df621a:frontend/src/lib/env.test.ts:generic-api-key:39
 # Dummy HS256 secret used to sign tokens in verifier unit tests.
 5ee30680a671fcdfc5afa8ab4aafaf7f96aa91c5:backend/tests/unit/test_auth_verification.py:generic-api-key:319
+# Public SHA-256 checksums of the pinned BGE Small model files (ADR-011), keyed
+# by file name; "tokenizer" in the key trips the generic rule. Not credentials.
+bd931c7db8edf1789e27aa63f5bd9020f402fd2f:backend/app/ingestion/model_files.py:generic-api-key:49
+bd931c7db8edf1789e27aa63f5bd9020f402fd2f:backend/app/ingestion/model_files.py:generic-api-key:50
