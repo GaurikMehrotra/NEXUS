@@ -2,6 +2,8 @@
 
 Status tracking lives in [STATUS.md](STATUS.md). This file defines **what each phase delivers and how completion is measured.**
 
+> Revision (2026-12-17): the vector index moved from Qdrant to pgvector in PostgreSQL ([ADR-012](adr/012-pgvector-in-postgres.md)). The checked items below record what was delivered at the time, against Qdrant. The Phase 12 deployment target is now Vercel, Render and Supabase (with pgvector).
+
 ## Working rules
 
 - One branch and one pull request per phase (`phase-N/<topic>`). `main` stays stable.

@@ -1,6 +1,6 @@
 # ADR-008: Chunk text and provenance stored in PostgreSQL; Qdrant holds no text
 
-- Status: **Accepted** (Phase 0)
+- Status: **Accepted** (Phase 0). Storage location amended by [ADR-012](012-pgvector-in-postgres.md): vectors now live in `nexus.chunk_embeddings` (pgvector), which, like Qdrant before it, holds ids and the vector only, never text.
 - Phase: 4
 
 ## Context

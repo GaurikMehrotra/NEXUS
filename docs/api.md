@@ -39,7 +39,7 @@ Status: **Phase 0 — approved design, not yet implemented.** The OpenAPI docume
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/health/live` | none | process is up |
-| GET | `/health/ready` | none | DB, Qdrant, storage reachable (per-dependency status; 503 if any required one fails) |
+| GET | `/health/ready` | none | DB, vector index (pgvector extension and `chunk_embeddings` table), storage reachable (per-dependency status, key `vector_store`; 503 if any required one fails) |
 | GET | `/meta` | none | version, git SHA, enabled features (e.g. `generation: false`) — no secrets |
 
 ### 2.2 Identity and organizations [P2]
@@ -129,7 +129,7 @@ Planned for Phase 4: `…/versions/{vid}/structure`, `…/versions/{vid}/reproce
 | GET | `/orgs/{org_id}/retrieval/traces/{id}` | requester or admin | trace: parameters, corpus statistics, ranked identifiers and scores (no text, no query text), results filtered to what the *viewer* may read now (`hidden_results` counts the rest) |
 | POST | `/orgs/{org_id}/evaluations/runs` | admin | run the golden set under every strategy as the caller; stores and returns metrics (Recall@k, Precision@k, MRR, nDCG@k, restricted-document leaks, p50 latency); unavailable strategies are reported as such |
 | GET | `/orgs/{org_id}/evaluations/runs` · `/{id}` | admin | stored runs |
-| GET | `/orgs/{org_id}/embeddings/status` | admin | configured model identity and collection, `searchable_versions`, `embedded_versions`, `pending_jobs`, `failed_jobs`, `ready`, and versions recorded for other models (counts only) [ADR-011] |
+| GET | `/orgs/{org_id}/embeddings/status` | admin | configured model identity and `store` (`postgres:nexus.chunk_embeddings`), `searchable_versions`, `embedded_versions`, `pending_jobs`, `failed_jobs`, `ready`, and versions recorded for other models (counts only) [ADR-011] |
 | POST | `/orgs/{org_id}/embeddings/reindex` | admin | `{limit≤5000}` → 202 `{queued, already_pending, remaining}`: queues `embed_version` jobs for searchable versions without vectors from the configured model (never twice); 409 without a model; audited `embeddings.reindex_requested` [ADR-011] |
 
 Not yet implemented: per-organization retrieval configuration (`/retrieval/config`) and side-by-side `/retrieval/compare`; defaults come from `NEXUS_RETRIEVAL_*` settings and admins may override per request.

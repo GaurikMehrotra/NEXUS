@@ -1,6 +1,6 @@
 # ADR-003: PostgreSQL-authoritative access with a query-time authorized version set
 
-- Status: **Accepted** (Phase 0). Revises the assessment's proposal of copying principals into Qdrant payloads.
+- Status: **Accepted** (Phase 0). Revises the assessment's proposal of copying principals into Qdrant payloads. Since [ADR-012](012-pgvector-in-postgres.md) the dense filter is the same `org_id = X AND version_id ∈ V` condition in SQL over `nexus.chunk_embeddings` (pgvector); Qdrant is no longer used.
 - Phase: 3 (access), 5 (retrieval)
 
 ## Context

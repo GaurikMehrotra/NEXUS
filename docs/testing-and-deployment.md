@@ -12,8 +12,8 @@ Everything here is what you run, in order, with what to expect. A column or line
 
 - Docker (compose v2), Python 3.12 + `uv`, Node 22 + `pnpm`, `psql`.
 - `cp .env.example .env` (dev defaults only; never commit a real `.env`).
-- `docker compose -f infrastructure/docker-compose.yml up -d --wait` (Postgres, Qdrant, S3-compatible store).
-- Test database: the Postgres init script creates `nexus` and `nexus_test` on first start. Export `NEXUS_MIGRATION_DATABASE_URL=postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus_test`, then `cd backend && uv sync && uv run alembic upgrade head` (expect head `0009`).
+- `docker compose -f infrastructure/docker-compose.yml up -d --wait` (PostgreSQL with pgvector, S3-compatible store). A data volume created before pgvector (the old `postgres-data`) is not reused; the new volume is `postgres-pgvector-data`.
+- Test database: the Postgres init script creates `nexus` and `nexus_test` on first start. Export `NEXUS_MIGRATION_DATABASE_URL=postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus_test`, then `cd backend && uv sync && uv run alembic upgrade head` (expect head `0010`).
 - Embedding model (once, about 67 MB, pinned revision and SHA-256 checked; needs `huggingface.co` and its CDN): `cd backend && HF_HUB_DISABLE_XET=1 uv run python -m app.ingestion.model_files prepare --cache-dir models`. The API with the default `NEXUS_EMBEDDING_PROVIDER=local` refuses to start without it (it never downloads at start); set `NEXUS_EMBEDDING_PROVIDER=none` for keyword-only. `uv run python -m app.ingestion.model_files verify --cache-dir models` re-checks the files.
 
 ## 2. Static checks (fast)
@@ -63,11 +63,11 @@ Published results: `docs/evaluation-report.md` (BM25, and BGE dense/hybrid). Wit
 
 ## 7. Performance and benchmarks (optional)
 
-`pytest -o addopts="-ra --strict-markers" tests/bench` (ingestion, Qdrant, BM25 scale). Figures from earlier runs are in `docs/free-tier-constraints.md`.
+`pytest -o addopts="-ra --strict-markers" tests/bench` (ingestion, pgvector, BM25 scale). Figures from earlier runs are in `docs/free-tier-constraints.md`.
 
 ## 8. Deploy
 
-Follow `docs/deployment.md` (Supabase → Qdrant → Render → Vercel → seed → smoke), then walk `docs/demo-scenarios.md`. Operations: `docs/runbooks.md`.
+Follow `docs/deployment.md` (Supabase with pgvector → Render → Vercel → seed → smoke), then walk `docs/demo-scenarios.md`. Operations: `docs/runbooks.md`.
 
 ## 9. Known limitations (carry into your sign-off)
 

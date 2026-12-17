@@ -28,8 +28,7 @@ flowchart LR
   U -->|sign-in, reset, verify| AUTH[Supabase Auth]
   FE -->|REST + SSE, Bearer JWT| API[FastAPI backend]
   API -->|verify JWT via JWKS| AUTH
-  API -->|SQL, RLS session context| PG[(PostgreSQL<br/>source of truth)]
-  API -->|dense vector search| QD[(Qdrant)]
+  API -->|SQL, RLS session context;<br/>BM25 and pgvector search| PG[(PostgreSQL + pgvector<br/>source of truth)]
   API -->|S3 API, private bucket| OS[(Object storage)]
   API -->|optional| LLM[Generation provider<br/>Gemini or local]
   API -->|optional| RR[Reranker<br/>Cohere, local or none]
@@ -41,11 +40,10 @@ flowchart LR
 |---|---|---|---|
 | Frontend | `next dev` | Vercel Hobby | any Node host |
 | Backend + in-process worker | container | Render Free web service | any container host; separate worker process |
-| PostgreSQL | `postgres:17.12-alpine` | Supabase Free | any PostgreSQL ≥ 15 |
+| PostgreSQL + pgvector (relational data, keyword index, vector index) | `pgvector/pgvector:0.8.1-pg17` | Supabase Free (one instance; pgvector in schema `extensions`) | any PostgreSQL ≥ 15 with pgvector ([ADR-012](adr/012-pgvector-in-postgres.md)) |
 | Auth | local dev signer (non-production only) | Supabase Auth | any OIDC provider (JWKS) |
 | Object storage | Versity Gateway `versity/versitygw:v1.12.0` (Apache-2.0) | Supabase Storage (S3 API) | Cloudflare R2, AWS S3 |
-| Vector index | `qdrant/qdrant` | Qdrant Cloud Free | self-hosted Qdrant |
-| Embeddings | `BAAI/bge-small-en-v1.5` via FastEmbed (local ONNX, pinned and verified, in the image) | keyword-only on Render Free (BGE not shown to fit); BGE on a larger instance, or paid-tier `gemini-embedding-001` | one model per provider; one Qdrant collection per model ([ADR-011](adr/011-embedding-models-and-index-identity.md)) |
+| Embeddings | `BAAI/bge-small-en-v1.5` via FastEmbed (local ONNX, pinned and verified, in the image) | BGE in the Render Free container with one inference thread (emulated at 512 MB / 0.1 CPU: 359 MiB peak; not yet measured on Render); `none` (keyword-only) if it does not fit | one model per provider; every vector row carries its model identity ([ADR-011](adr/011-embedding-models-and-index-identity.md), [ADR-012](adr/012-pgvector-in-postgres.md)) |
 | Generation | fake / local / Gemini | Gemini free tier, or evidence-only mode | any `Generator` |
 | Reranking | none / local cross-encoder | none or Cohere trial | any `Reranker` |
 | Tracing | no-op | Langfuse Hobby | any `Tracer` |
@@ -65,7 +63,7 @@ One Python package, `backend/app`, split by domain. A module is created only whe
 | `access` | **authorization engine**: principals, grants, elevations, decisions, authorized-version set | db, tenancy, audit |
 | `documents` | collections, documents, versions, upload validation, storage keys, lifecycle | db, access, providers.storage, jobs, audit |
 | `ingestion` | extraction (PDF/DOCX/HTML/MD/CSV), structure, chunking, pipeline stages | providers, documents |
-| `indexing` | BM25 postings, dense embeddings, Qdrant writes, verification, purge | db, providers |
+| `indexing` | BM25 postings, dense embeddings, pgvector writes, verification, purge | db, providers |
 | `retrieval` | dense search, BM25 search, RRF, reranking, revalidation, traces | access, indexing, providers |
 | `answering` | context assembly, prompts, generation, structured output, citation validation, abstention, evidence-only mode | retrieval, access, providers |
 | `conversations` | conversations, messages, history redaction, feedback | answering, access |
@@ -91,7 +89,6 @@ sequenceDiagram
   participant PG as PostgreSQL
   participant S as Object storage
   participant W as Worker (in-process)
-  participant Q as Qdrant
   C->>API: POST /documents (multipart, Idempotency-Key)
   API->>API: authn, membership, contribute permission
   API->>API: size limit, magic bytes, format allow-list, SHA-256
@@ -103,13 +100,13 @@ sequenceDiagram
   W->>W: extract → structure → chunk (status updates per stage)
   W->>PG: chunks + BM25 postings (one tx, idempotent by version)
   W->>W: embed chunks
-  W->>Q: upsert points (deterministic IDs = chunk IDs)
-  W->>Q: verify point count = chunk count
+  W->>PG: replace the version's vectors for the model (nexus.chunk_embeddings)
+  W->>PG: verify vector count = chunk count
   W->>PG: tx: version completed, document.current_version_id = version, audit
 ```
 
 - A version becomes retrievable **only** at the final transaction that sets `current_version_id`. Until then, older versions (if any) keep serving.
-- Every stage is idempotent: chunk IDs are `uuid5(version_id, chunking_config, ordinal)`, postings are replaced per version, Qdrant upserts reuse the same IDs.
+- Every stage is idempotent: chunk IDs are `uuid5(version_id, chunking_config, ordinal)`, postings and vectors are replaced per version (vector rows are keyed by chunk ID and model).
 - Failures record a safe error code per stage; retries resume from the failed stage. After `max_attempts` the job is dead-lettered and the version is `failed` with a retry action in the UI.
 
 ### 4.2 Question answering
@@ -121,14 +118,13 @@ sequenceDiagram
   participant API as FastAPI
   participant AC as access (Postgres)
   participant R as retrieval
-  participant Q as Qdrant
   participant RR as Reranker
   participant G as Generator
   C->>API: POST /conversations/{id}/messages
   API->>AC: resolve membership, principals
   AC-->>API: authorized version set V (current, completed, readable)
   par dense
-    R->>Q: kNN with filter version_id ∈ V
+    R->>AC: exact cosine search (pgvector) over vectors of V
   and keyword
     R->>AC: exact BM25 over chunks of V (SQL)
   end
@@ -144,13 +140,13 @@ sequenceDiagram
   API-->>C: answer + validated citations + excerpts (SSE)
 ```
 
-The authorized version set `V` is computed once per request from PostgreSQL. It is the only input that decides what can be searched. See [authorization](security/authorization.md) for its definition and [ADR-003](adr/003-query-time-authorized-version-set.md) for why the Qdrant filter is derived from it per query.
+The authorized version set `V` is computed once per request from PostgreSQL. It is the only input that decides what can be searched. See [authorization](security/authorization.md) for its definition and [ADR-003](adr/003-query-time-authorized-version-set.md) for why the dense filter is derived from it per query.
 
 ### 4.3 Deletion and revocation
 
-- **Revocation** (grant removed, membership suspended, group change) commits in one transaction and bumps `organizations.acl_epoch`. The next request computes a new `V`. Nothing in Qdrant has to change, because Qdrant payloads do not carry permissions.
+- **Revocation** (grant removed, membership suspended, group change) commits in one transaction and bumps `organizations.acl_epoch`. The next request computes a new `V`. No index has to change, because vector rows and postings do not carry permissions.
 - **Archive** sets `lifecycle_status = archived`: excluded from `V` immediately, indexes kept, restorable.
-- **Permanent deletion** sets `lifecycle_status = deleting` (a tombstone; excluded from `V` immediately) and enqueues a purge job: delete Qdrant points by `document_id`, delete chunks and postings, delete storage objects for all versions, verify each, then mark `deleted`. Failures retry and appear in the jobs view.
+- **Permanent deletion** sets `lifecycle_status = deleting` (a tombstone; excluded from `V` immediately) and enqueues a purge job: delete the document's vectors (every model), delete chunks and postings, delete storage objects for all versions, verify each, then mark `deleted`. Failures retry and appear in the jobs view.
 - Conversation history re-checks cited versions on every read. An answer whose sources are no longer readable is **redacted**, and redacted turns are never fed back into follow-up context.
 
 ---
@@ -159,7 +155,7 @@ The authorized version set `V` is computed once per request from PostgreSQL. It 
 
 | Strategy | Mechanism | Notes |
 |---|---|---|
-| `dense` | Qdrant cosine kNN over chunk embeddings in the active model's collection, filter `org_id` + `version_id ∈ V` | runs only if every version in `V` has a `version_embeddings` row for the active model; otherwise, or if the model fails, keyword retrieval with an explicit `degraded` report ([ADR-011](adr/011-embedding-models-and-index-identity.md)) |
+| `dense` | Exact cosine search in PostgreSQL (pgvector) over the active model's vectors, filter `org_id` + `version_id ∈ V` ([ADR-012](adr/012-pgvector-in-postgres.md)) | runs only if every version in `V` has a `version_embeddings` row for the active model; otherwise, or if the model fails, keyword retrieval with an explicit `degraded` report ([ADR-011](adr/011-embedding-models-and-index-identity.md)) |
 | `bm25` | **Exact Okapi BM25 computed in PostgreSQL over the chunks of `V`** (term statistics from the authorized corpus only) | see [ADR-002](adr/002-exact-bm25-in-postgres.md) for formula and semantics |
 | `hybrid` | Reciprocal Rank Fusion of `dense` and `bm25`: `score(d) = Σ 1/(k + rank_i(d))`, default `k = 60` | implemented in application code so every rank is traceable |
 | `hybrid_rerank` | `hybrid`, then rerank top-N authorized passages | reranker sees only authorized text; **no reranker is approved**, so this returns 409 |
@@ -188,11 +184,11 @@ Citations are validated server-side: the model may only reference passage marker
 
 | Store | Holds | Authoritative for |
 |---|---|---|
-| PostgreSQL (schema `nexus`) | tenants, users, memberships, grants, elevations, documents, versions, **chunk text and provenance**, BM25 postings, jobs, conversations, traces, audit, usage, evaluation | everything except binary files and dense vectors |
-| Qdrant (one collection per embedding model identity, e.g. `nexus_chunks_bge_small_384`, identity in collection metadata) | point ID = chunk ID, vector, payload `{org_id, document_id, version_id}` | nothing; it is a rebuildable index (`embed_version` jobs re-embed from PostgreSQL chunk text) |
+| PostgreSQL (schema `nexus`) | tenants, users, memberships, grants, elevations, documents, versions, **chunk text and provenance**, BM25 postings, jobs, conversations, traces, audit, usage, evaluation | everything except binary files |
+| `nexus.chunk_embeddings` (pgvector, same database) | chunk ID, model identity key, vector, `{org_id, document_id, version_id}`; no text | nothing; a rebuildable index (`embed_version` jobs re-embed from chunk text) |
 | Object storage (private bucket) | original uploaded files at `org/{org_id}/doc/{doc_id}/ver/{version_id}` | file bytes (checksum in Postgres) |
 
-Qdrant and BM25 postings can be rebuilt from PostgreSQL + object storage at any time (`reindex` job).
+Vectors and BM25 postings can be rebuilt from chunk text and object storage at any time (`reindex` and `embed_version` jobs).
 
 ---
 
@@ -207,7 +203,7 @@ The worker interface (`JobQueue.enqueue / claim / complete / fail / heartbeat`) 
 ## 9. Observability
 
 - JSON logs (structlog) with `request_id`, `org_id`, `user_id`, route, status, duration; redaction filter for tokens, secrets, and document text.
-- `GET /api/v1/health/live` (process) and `/health/ready` (database, Qdrant, storage; providers reported but non-fatal).
+- `GET /api/v1/health/live` (process) and `/health/ready` (database, vector index (pgvector extension and table), storage; providers reported but non-fatal).
 - Per-request timings: auth, authorization, dense, BM25, fusion, rerank, generation, validation.
 - `usage_events`: provider, model, tokens, unit cost, estimated cost, latency. Costs use a versioned price table, and free-tier usage is recorded as $0 with the would-be list price shown separately.
 - Langfuse is optional; NEXUS's own traces in PostgreSQL drive every dashboard, so dashboards work without it.
