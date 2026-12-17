@@ -290,7 +290,7 @@ async def _verify(
         raise _VerificationError("postgres_counts_differ")
     vectors = 0
     if embedded:
-        vectors = await deps.vectors.count_version(target.version_id)
+        vectors = await deps.vectors.count_version(ctx.org_id, target.version_id)
         if vectors != len(drafts):
             raise _VerificationError("vector_counts_differ")
     return {"chunks": chunk_count, "chunks_with_terms": with_terms, "vectors": vectors}
@@ -480,12 +480,11 @@ async def ingest_version(ctx: JobContext, deps: IngestDeps) -> None:
 
         async with stages.run("index", ProcessingStatus.INDEXING) as metrics:
             await _write_chunks(ctx, target, drafts, terms)
-            # The chunks were rewritten: vectors of this version in any model's collection
-            # (and the records saying they exist) are stale until re-embedded.
+            # The chunks were rewritten: vectors of this version from any model (and the
+            # records saying they exist) are stale until re-embedded.
             await _forget_embeddings(ctx, version_id)
-            await deps.vectors.delete_version(version_id)
+            await deps.vectors.delete_version(ctx.org_id, version_id)
             if deps.embedder is not None:
-                await deps.vectors.ensure_collection()
                 await deps.vectors.replace_version(
                     org_id=ctx.org_id,
                     document_id=target.document_id,
@@ -514,7 +513,7 @@ async def ingest_version(ctx: JobContext, deps: IngestDeps) -> None:
             )
             metrics.update(superseded_versions=len(stale))
         for old in stale:
-            await deps.vectors.delete_version(old)
+            await deps.vectors.delete_version(ctx.org_id, old)
     except _RemovedError:
         _log.info("ingest_aborted_document_removed", version_id=str(version_id))
     except ExtractionError as error:

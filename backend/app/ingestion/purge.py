@@ -4,7 +4,7 @@ The API tombstones the document (``deleting``, invisible to everyone) and enqueu
 one transaction. The purge then removes, in order, everything that could still expose the
 content, **verifying each step** before the database rows go:
 
-1. vectors in Qdrant (by ``document_id``),
+1. vectors in ``nexus.chunk_embeddings`` (by ``document_id``, every model),
 2. stored objects of every version,
 3. verification: no vectors left and no object left (otherwise the job fails and retries),
 4. in one transaction: chunks and postings (cascade), stage runs, grants, elevations, the
@@ -65,11 +65,11 @@ async def purge_document(ctx: JobContext, storage: ObjectStorage, vectors: Chunk
         # Never purge a document that was not tombstoned by an explicit delete request.
         raise JobError("not_tombstoned", "the document is not being deleted", retryable=False)
 
-    await vectors.delete_document(document_id)
+    await vectors.delete_document(ctx.org_id, document_id)
     for key in keys:
         await storage.delete(key)
 
-    leftover_vectors = await vectors.count_document(document_id)
+    leftover_vectors = await vectors.count_document(ctx.org_id, document_id)
     leftover_objects = [key for key in keys if await storage.exists(key)]
     if leftover_vectors or leftover_objects:
         raise JobError(

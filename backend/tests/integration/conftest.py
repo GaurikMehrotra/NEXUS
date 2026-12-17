@@ -1,4 +1,4 @@
-"""Integration fixtures: real PostgreSQL (nexus_test), Qdrant and S3 storage."""
+"""Integration fixtures: real PostgreSQL with pgvector (nexus_test) and S3 storage."""
 
 from __future__ import annotations
 

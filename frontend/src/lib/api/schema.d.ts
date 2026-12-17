@@ -54,7 +54,7 @@ export interface paths {
         };
         /**
          * Ready
-         * @description Database (at the expected schema revision), vector store and object storage.
+         * @description Database (at the expected schema revision), vector index (pgvector) and object storage.
          */
         get: operations["ready_api_v1_health_ready_get"];
         put?: never;
@@ -1947,8 +1947,6 @@ export interface components {
         };
         /** EmbeddingModelOut */
         EmbeddingModelOut: {
-            /** Collection */
-            collection: string;
             /** Dimensions */
             dimensions: number;
             /** Key */
@@ -1959,6 +1957,8 @@ export interface components {
             provider: string;
             /** Revision */
             revision: string;
+            /** Store */
+            store: string;
         };
         /** EmbeddingStatusOut */
         EmbeddingStatusOut: {

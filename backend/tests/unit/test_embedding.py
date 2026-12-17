@@ -51,19 +51,17 @@ def local(model: StubModel, **overrides: Any) -> LocalBgeEmbedder:
 # --- identity ------------------------------------------------------------------------------
 
 
-def test_identities_name_separate_collections() -> None:
+def test_identities_have_distinct_keys() -> None:
     bge = EmbeddingIdentity("local", "BAAI/bge-small-en-v1.5", BGE_SMALL.revision, 384)
     gemini = EmbeddingIdentity("gemini", "gemini-embedding-001", "api", 768)
-    assert bge.collection_suffix == "bge_small_384"
-    assert gemini.collection_suffix == "gemini_768"
     assert bge.key != gemini.key
     assert bge.key == f"local:BAAI/bge-small-en-v1.5@{BGE_SMALL.revision}:384:v1"
 
 
-def test_a_new_document_format_gets_a_new_collection() -> None:
+def test_a_new_document_format_gets_a_new_key() -> None:
     v1 = EmbeddingIdentity("local", "BAAI/bge-small-en-v1.5", "r", 384)
     v2 = EmbeddingIdentity("local", "BAAI/bge-small-en-v1.5", "r", 384, format_version=2)
-    assert v1.collection_suffix != v2.collection_suffix and v1.key != v2.key
+    assert v1.key != v2.key
 
 
 def test_identity_metadata_carries_everything_needed_to_audit_a_vector() -> None:

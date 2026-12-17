@@ -2,11 +2,11 @@
 
 Used when the corpus must be (re)embedded without re-extracting or re-chunking: enabling a
 model on a keyword-only corpus, or switching models. The job reads the version's stored chunk
-text from PostgreSQL, embeds it with the *configured* model, writes the vectors into that
-model's own collection (other models' collections are not touched, so the previous index
-survives a migration), verifies the count and only then records the version as embedded for
-that model. Re-running it is safe: point IDs are deterministic, so a re-run overwrites rather
-than duplicates.
+text from PostgreSQL, embeds it with the *configured* model, replaces that model's vectors of
+the version (other models' vectors are not touched, so the previous index survives a
+migration), verifies the count and only then records the version as embedded for that model.
+Re-running it is safe: rows are keyed by (chunk, model), so a re-run replaces rather than
+duplicates.
 """
 
 from __future__ import annotations
@@ -120,14 +120,13 @@ async def embed_version(ctx: JobContext, deps: IngestDeps) -> None:
             )
     except EmbeddingError as error:
         raise JobError("embedding_failed") from error
-    await deps.vectors.ensure_collection()
     await deps.vectors.replace_version(
         org_id=ctx.org_id,
         document_id=document_id,
         version_id=version_id,
         points=[(chunk_id(version_id, o), v) for (o, _), v in zip(chunks, vectors, strict=True)],
     )
-    stored = await deps.vectors.count_version(version_id)
+    stored = await deps.vectors.count_version(ctx.org_id, version_id)
     if stored != len(texts):
         raise JobError("verification_failed", f"{stored} of {len(texts)} vectors stored")
 

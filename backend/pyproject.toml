@@ -14,7 +14,6 @@ dependencies = [
     "asyncpg>=0.32",
     "alembic>=1.20",
     "structlog>=26.1",
-    "qdrant-client>=1.20",
     "boto3>=1.44",
     "httpx>=0.29",
     "pyjwt[crypto]>=2.10",
@@ -84,7 +83,7 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 markers = [
-    "integration: requires the docker compose services (Postgres, Qdrant, S3 storage)",
+    "integration: requires the docker compose services (Postgres with pgvector, S3 storage)",
     "bench: measurements for docs (run explicitly: pytest tests/bench -m bench -s)",
     "real_model: real BGE Small inference from the pinned model cache (NEXUS_TEST_MODEL_CACHE)",
 ]

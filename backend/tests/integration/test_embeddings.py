@@ -1,5 +1,5 @@
-"""Model identity, model-specific collections, staged re-embedding and degraded retrieval
-(ADR-011), on the real PostgreSQL and Qdrant with deterministic test embedders.
+"""Model identity, per-model vectors in pgvector, staged re-embedding and degraded retrieval
+(ADR-011, ADR-012), on the real PostgreSQL with deterministic test embedders.
 
 The embedders here are hash-based test doubles, so these tests verify the *plumbing*
 (identity, isolation, migration, fallback, authorization), not retrieval quality.
@@ -13,11 +13,12 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import pytest
-from qdrant_client import models
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.ingestion.embedding import EmbeddingIdentity
-from app.ingestion.vectors import METADATA_KEY, ChunkVectors, VectorIdentityError
+from app.ingestion.vectors import ChunkVectors, VectorIdentityError
 from app.jobs.runtime import build_worker
 from tests.conftest import TEST_WORKER_DB, make_settings
 from tests.integration.docs_harness import collection, upload
@@ -29,20 +30,21 @@ pytestmark = pytest.mark.integration
 
 class Setup:
     """One org with documents indexed by model A; helpers to switch the API and a second
-    worker to model B over the same collection prefix."""
+    worker to model B over the same database."""
 
     def __init__(self, world: World, pipeline: Pipeline, owner: Actor, org_id: uuid.UUID) -> None:
         self.world, self.pipeline, self.owner, self.org_id = world, pipeline, owner, org_id
-        self.qdrant = pipeline.qdrant
         self.col = ""
 
-    def vectors_for(self, embedder: FakeEmbedder) -> ChunkVectors:
-        return ChunkVectors(self.qdrant, self.pipeline.prefix, embedder.identity)
+    def vectors_for(self, embedder: FakeEmbedder | EmbeddingIdentity) -> ChunkVectors:
+        identity = embedder if isinstance(embedder, EmbeddingIdentity) else embedder.identity
+        return ChunkVectors(self.world.app.state.resources.sessions, identity)
 
-    def name_for(self, embedder: FakeEmbedder) -> str:
-        name = self.vectors_for(embedder).collection
-        assert name is not None
-        return name
+    @property
+    def key(self) -> str:
+        """The identity key of the pipeline's model (model A)."""
+        assert self.pipeline.embedder is not None
+        return self.pipeline.embedder.identity.key
 
     def serve(self, embedder: FakeEmbedder | None) -> None:
         resources = self.world.app.state.resources
@@ -107,10 +109,9 @@ async def setup(world: World, superuser_engine: AsyncEngine) -> AsyncIterator[Se
 
 
 async def worker_for(setup: Setup, embedder: FakeEmbedder) -> Any:
-    """A second worker that embeds with ``embedder`` into the same collection family."""
+    """A second worker that embeds with ``embedder`` into the same database."""
     config = make_settings(
         worker_database_url=TEST_WORKER_DB,
-        qdrant_collection=setup.pipeline.prefix,
         job_retry_base_seconds=0,
         job_retry_max_seconds=0,
         worker_lease_seconds=30,
@@ -119,7 +120,6 @@ async def worker_for(setup: Setup, embedder: FakeEmbedder) -> Any:
     return build_worker(
         config,
         storage=resources.storage,
-        vector_store=resources.vector_store,
         embedder=embedder,
         use_configured_embedder=False,
     )
@@ -134,16 +134,19 @@ async def records(engine: AsyncEngine, version_id: str) -> list[Any]:
     )
 
 
-async def points_in(setup: Setup, name: str, version_id: str) -> int:
-    if not await setup.qdrant.collection_exists(name):
-        return 0
-    flt = models.Filter(
-        must=[models.FieldCondition(key="version_id", match=models.MatchValue(value=version_id))]
+async def points_in(setup: Setup, key: str, version_id: str) -> int:
+    """Stored vectors of one model for one version (read as the superuser)."""
+    [row] = await as_superuser(
+        setup.pipeline.engine,
+        "SELECT count(*) AS n FROM nexus.chunk_embeddings "
+        "WHERE version_id = :v AND embedding_key = :k",
+        v=version_id,
+        k=key,
     )
-    return (await setup.qdrant.count(name, count_filter=flt, exact=True)).count
+    return int(row.n)
 
 
-# --- identity and collections -----------------------------------------------------------------
+# --- identity and storage -------------------------------------------------------------------------
 
 
 async def test_ingestion_records_the_model_identity_with_the_version(
@@ -162,49 +165,146 @@ async def test_ingestion_records_the_model_identity_with_the_version(
         16,
     )
     assert row.chunk_count >= 1
-    assert await points_in(setup, setup.pipeline.collection, version_id) == row.chunk_count
+    assert await points_in(setup, setup.key, version_id) == row.chunk_count
 
 
-async def test_the_collection_is_model_specific_and_carries_its_identity(setup: Setup) -> None:
-    await setup.doc("Leave", "Employees accrue leave every month.")
+async def test_each_vector_row_carries_its_model_identity_and_ids_but_no_text(
+    setup: Setup, superuser_engine: AsyncEngine
+) -> None:
+    doc = await setup.doc("Leave", "Employees accrue leave every month.")
+    rows = await as_superuser(
+        superuser_engine,
+        "SELECT embedding_key, dimensions, extensions.vector_dims(embedding) AS dims, org_id, "
+        "document_id FROM nexus.chunk_embeddings WHERE version_id = :v",
+        v=doc["latest_version"]["id"],
+    )
+    assert rows
+    for row in rows:
+        assert (row.embedding_key, row.dimensions, row.dims) == (setup.key, 16, 16)
+        assert (row.org_id, str(row.document_id)) == (setup.org_id, doc["id"])
+    columns = await as_superuser(
+        superuser_engine,
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema = 'nexus' AND table_name = 'chunk_embeddings'",
+    )
+    # ADR-008: ids and the vector only; chunk text stays in nexus.chunks.
+    assert {c.column_name for c in columns} == {
+        "org_id",
+        "chunk_id",
+        "document_id",
+        "version_id",
+        "embedding_key",
+        "dimensions",
+        "embedding",
+    }
+
+
+async def test_another_identity_never_reads_this_models_vectors(setup: Setup) -> None:
+    doc = await setup.doc("Leave", "Employees accrue leave every month.")
+    version_id = uuid.UUID(doc["latest_version"]["id"])
     embedder = setup.pipeline.embedder
     assert embedder is not None
-    name = setup.pipeline.collection
-    assert name == f"{setup.pipeline.prefix}_test_hash_embedder_v1_16"
-    info = await setup.qdrant.get_collection(name)
-    params = info.config.params.vectors
-    assert isinstance(params, models.VectorParams)
-    assert params.size == 16 and params.distance == models.Distance.COSINE
-    assert (info.config.metadata or {})[METADATA_KEY]["key"] == embedder.identity.key
-    assert {"org_id", "document_id", "version_id"} <= set(info.payload_schema)
-
-
-async def test_a_collection_built_for_another_model_is_refused(setup: Setup) -> None:
-    await setup.doc("Leave", "Employees accrue leave every month.")
-    # Same collection name (same model name and size), different identity (revision).
-    impostor = EmbeddingIdentity("test", "test-hash-embedder-v1", "other-revision", 16)
-    vectors = ChunkVectors(setup.qdrant, setup.pipeline.prefix, impostor)
-    assert vectors.collection == setup.pipeline.collection
-    with pytest.raises(VectorIdentityError, match="was built for test:test-hash-embedder-v1@fixed"):
-        await vectors.validate()
-    with pytest.raises(VectorIdentityError):
-        await vectors.ensure_collection()
-
-
-async def test_a_collection_without_identity_metadata_is_refused(setup: Setup) -> None:
-    embedder = FakeEmbedder("legacy-model")
-    vectors = setup.vectors_for(embedder)
-    await setup.qdrant.create_collection(
-        setup.name_for(embedder),
-        vectors_config=models.VectorParams(size=16, distance=models.Distance.COSINE),
+    query = await embedder.embed_query("leave")
+    own = setup.vectors_for(embedder)
+    assert await own.search(query, org_id=setup.org_id, version_ids=[version_id], limit=5)
+    # Same model name and size, different identity (revision): it sees nothing.
+    impostor = setup.vectors_for(EmbeddingIdentity("test", "test-hash-embedder-v1", "other", 16))
+    assert (
+        await impostor.search(query, org_id=setup.org_id, version_ids=[version_id], limit=5) == []
     )
-    with pytest.raises(VectorIdentityError):
-        await vectors.validate()
+    assert await impostor.count_version(setup.org_id, version_id) == 0
+
+
+async def test_the_database_refuses_a_vector_that_contradicts_its_dimension(
+    setup: Setup, superuser_engine: AsyncEngine
+) -> None:
+    doc = await setup.doc("Leave", "Employees accrue leave every month.")
+    [chunk] = await as_superuser(
+        superuser_engine,
+        "SELECT id FROM nexus.chunks WHERE version_id = :v ORDER BY ordinal LIMIT 1",
+        v=doc["latest_version"]["id"],
+    )
+    with pytest.raises(IntegrityError, match="chunk_embeddings_dimensions_match"):
+        await as_superuser(
+            superuser_engine,
+            "INSERT INTO nexus.chunk_embeddings (org_id, chunk_id, document_id, version_id, "
+            "embedding_key, dimensions, embedding) VALUES (:o, :c, :d, :v, 'x', 16, "
+            "CAST('[1,2,3]' AS extensions.vector))",
+            o=setup.org_id,
+            c=chunk.id,
+            d=doc["id"],
+            v=doc["latest_version"]["id"],
+        )
+
+
+async def test_row_level_security_hides_other_organizations_vectors(
+    setup: Setup, api_engine: AsyncEngine
+) -> None:
+    doc = await setup.doc("Leave", "Employees accrue leave every month.")
+    other_org = await setup.world.actor("emb-rls-other")
+    other_org_id = await other_org.create_org()
+    async with api_engine.begin() as connection:
+        await connection.execute(
+            text("SELECT set_config('app.org_id', :o, true)"), {"o": str(other_org_id)}
+        )
+        # No org filter in the query: only the policy stands between the two tenants.
+        seen = await connection.scalar(
+            text("SELECT count(*) FROM nexus.chunk_embeddings WHERE document_id = :d"),
+            {"d": doc["id"]},
+        )
+        assert seen == 0
+        await connection.execute(
+            text("SELECT set_config('app.org_id', :o, true)"), {"o": str(setup.org_id)}
+        )
+        assert await connection.scalar(
+            text("SELECT count(*) FROM nexus.chunk_embeddings WHERE document_id = :d"),
+            {"d": doc["id"]},
+        )
+
+
+async def test_every_dense_search_is_planned_for_its_own_values(setup: Setup) -> None:
+    """A cached generic plan made searches 40x slower after a few runs on one connection
+    (ADR-012 measurements), so each search transaction forces a custom plan."""
+    from sqlalchemy import event
+
+    doc = await setup.doc("Leave", "Employees accrue leave every month.")
+    embedder = setup.pipeline.embedder
+    assert embedder is not None
+    statements: list[str] = []
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        statements.append(statement)
+
+    engine = setup.world.app.state.resources.engine.sync_engine
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        await setup.vectors_for(embedder).search(
+            await embedder.embed_query("leave"),
+            org_id=setup.org_id,
+            version_ids=[uuid.UUID(doc["latest_version"]["id"])],
+            limit=5,
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    custom = [i for i, s in enumerate(statements) if "force_custom_plan" in s]
+    search = [i for i, s in enumerate(statements) if "OPERATOR(extensions.<=>)" in s]
+    assert custom and search and custom[0] < search[0], statements
+
+
+async def test_deleting_a_chunk_deletes_its_vectors(
+    setup: Setup, superuser_engine: AsyncEngine
+) -> None:
+    doc = await setup.doc("Leave", "Employees accrue leave every month.")
+    version_id = doc["latest_version"]["id"]
+    assert await points_in(setup, setup.key, version_id) >= 1
+    await as_superuser(
+        superuser_engine, "DELETE FROM nexus.chunks WHERE version_id = :v", v=version_id
+    )
+    assert await points_in(setup, setup.key, version_id) == 0
 
 
 async def test_vectors_of_the_wrong_size_are_never_written(setup: Setup) -> None:
     vectors = setup.vectors_for(FakeEmbedder())
-    await vectors.ensure_collection()
     with pytest.raises(VectorIdentityError, match="384-dimension"):
         await vectors.replace_version(
             org_id=setup.org_id,
@@ -315,7 +415,7 @@ async def test_discover_reports_the_strategy_that_ran(setup: Setup) -> None:
 # --- staged migration to another model -------------------------------------------------------------
 
 
-async def test_switching_models_reembeds_into_a_new_collection_and_keeps_the_old_one(
+async def test_switching_models_reembeds_under_a_new_key_and_keeps_the_old_vectors(
     setup: Setup, superuser_engine: AsyncEngine
 ) -> None:
     a = setup.pipeline.embedder
@@ -325,7 +425,6 @@ async def test_switching_models_reembeds_into_a_new_collection_and_keeps_the_old
         await setup.doc("Travel", "Travel expenses need receipts."),
     ]
     versions = [d["latest_version"]["id"] for d in docs]
-    old_collection = setup.pipeline.collection
 
     b = FakeEmbedder("test-hash-embedder-v2")
     runtime = await worker_for(setup, b)
@@ -353,15 +452,14 @@ async def test_switching_models_reembeds_into_a_new_collection_and_keeps_the_old
         assert status["ready"] is True and status["embedded_versions"] == 2
         assert status["pending_jobs"] == 0
 
-        new_collection = setup.name_for(b)
-        assert new_collection != old_collection
+        assert b.identity.key != a.identity.key
         for version_id in versions:
             keys = [r.embedding_key for r in await records(superuser_engine, version_id)]
             assert keys == sorted([a.identity.key, b.identity.key])
             # The old index is untouched: still there, still complete.
-            assert await points_in(setup, old_collection, version_id) >= 1
-            assert await points_in(setup, new_collection, version_id) == await points_in(
-                setup, old_collection, version_id
+            assert await points_in(setup, a.identity.key, version_id) >= 1
+            assert await points_in(setup, b.identity.key, version_id) == await points_in(
+                setup, a.identity.key, version_id
             )
 
         before = b.query_calls
@@ -406,7 +504,7 @@ async def test_an_interrupted_reembed_is_retried_without_duplicates(
             "SELECT count(*) AS n FROM nexus.chunks WHERE version_id = :v",
             v=version_id,
         )
-        assert await points_in(setup, setup.name_for(b), version_id) == chunks.n
+        assert await points_in(setup, b.identity.key, version_id) == chunks.n
 
         # Running the same work again overwrites rather than duplicates.
         await as_superuser(
@@ -417,7 +515,7 @@ async def test_an_interrupted_reembed_is_retried_without_duplicates(
         )
         await setup.reindex()
         await runtime.worker.drain(5)
-        assert await points_in(setup, setup.name_for(b), version_id) == chunks.n
+        assert await points_in(setup, b.identity.key, version_id) == chunks.n
     finally:
         await runtime.close()
 
@@ -446,7 +544,7 @@ async def test_a_job_queued_for_another_model_is_refused(
             )
         )[0]
         assert job.status == "dead" and job.last_error.startswith("embedding_model_changed")
-        assert not await setup.qdrant.collection_exists(setup.name_for(c))
+        assert await points_in(setup, c.identity.key, doc["latest_version"]["id"]) == 0
     finally:
         await runtime.close()
 
@@ -515,11 +613,11 @@ async def test_reprocessing_drops_every_model_record_and_vector_of_the_version(
     assert [r.embedding_key for r in await records(superuser_engine, version_id)] == [
         setup.pipeline.embedder.identity.key  # type: ignore[union-attr]
     ]
-    assert await points_in(setup, setup.name_for(b), version_id) == 0
-    assert await points_in(setup, setup.pipeline.collection, version_id) >= 1
+    assert await points_in(setup, b.identity.key, version_id) == 0
+    assert await points_in(setup, setup.key, version_id) >= 1
 
 
-async def test_deleting_a_document_purges_it_from_every_model_collection(
+async def test_deleting_a_document_purges_the_vectors_of_every_model(
     setup: Setup, superuser_engine: AsyncEngine
 ) -> None:
     doc = await setup.doc("Leave", "Employees accrue leave every month.")
@@ -535,8 +633,8 @@ async def test_deleting_a_document_purges_it_from_every_model_collection(
     response = await setup.owner.delete(f"/api/v1/orgs/{setup.org_id}/documents/{doc['id']}")
     assert response.status_code == 202, response.text
     await setup.pipeline.drain()
-    for name in (setup.pipeline.collection, setup.name_for(b)):
-        assert await points_in(setup, name, version_id) == 0
+    for key in (setup.key, b.identity.key):
+        assert await points_in(setup, key, version_id) == 0
     assert await records(superuser_engine, version_id) == []
 
 

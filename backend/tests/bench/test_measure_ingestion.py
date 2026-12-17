@@ -9,15 +9,11 @@ from __future__ import annotations
 
 import io
 import random
-import re
-import subprocess
 import time
-import uuid
 from typing import Any
 
 import pytest
 from docx import Document as DocxDocument
-from qdrant_client import models
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tests.integration.docs_harness import collection, upload
@@ -179,57 +175,103 @@ async def test_measure_ingestion(
         )
 
 
-def qdrant_rss_mb() -> float:
-    out = (
-        subprocess.run(
-            ["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", "nexus-qdrant-1"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        .stdout.split("/")[0]
-        .strip()
+_SYNTH_DOCS = """
+WITH d AS (
+  INSERT INTO nexus.documents (id, org_id, collection_id, owner_user_id, title, classification)
+  SELECT gen_random_uuid(), :o, :c, :u, 'doc ' || g, 'internal' FROM generate_series(1, :n) g
+  RETURNING id
+)
+INSERT INTO nexus.document_versions (id, org_id, document_id, version_no, storage_key,
+  original_filename, detected_format, detected_mime, size_bytes, sha256, processing_status,
+  uploaded_by)
+SELECT gen_random_uuid(), :o, d.id, 1, 'k/' || d.id, 'f.md', 'markdown', 'text/markdown', 1,
+       decode(md5(random()::text) || md5(random()::text), 'hex'), 'completed', :u
+FROM d
+"""
+
+
+@pytest.mark.parametrize(("chunks", "dimensions"), [(5_000, 384), (20_000, 384), (20_000, 768)])
+async def test_measure_pgvector(
+    world: World, superuser_engine: AsyncEngine, chunks: int, dimensions: int
+) -> None:
+    """Storage per chunk and exact dense-search latency in nexus.chunk_embeddings (ADR-012)."""
+    from app.ingestion.embedding import EmbeddingIdentity
+    from app.ingestion.vectors import ChunkVectors
+
+    owner = await world.actor("bench-vec-owner")
+    org_id = await owner.create_org()
+    col = (await collection(owner, org_id))["id"]
+    docs = chunks // 10
+    await as_superuser(superuser_engine, _SYNTH_DOCS, o=org_id, c=col, u=owner.user_id, n=docs)
+    await as_superuser(
+        superuser_engine,
+        "UPDATE nexus.documents x SET current_version_id = v.id FROM nexus.document_versions v "
+        "WHERE v.document_id = x.id AND x.org_id = :o",
+        o=org_id,
     )
-    number = re.match(r"[\d.]+", out)
-    assert number is not None, out
-    value = float(number.group())
-    return value * 1024 if "GiB" in out else value
-
-
-@pytest.mark.parametrize("dimensions", [384, 768, 1024])
-async def test_measure_qdrant_memory(world: World, dimensions: int) -> None:
-    client = world.app.state.resources.vector_store.client
-    name = f"bench_{dimensions}_{uuid.uuid4().hex[:6]}"
-    n = 20_000
-    try:
-        await client.create_collection(
-            name,
-            vectors_config=models.VectorParams(size=dimensions, distance=models.Distance.COSINE),
+    await as_superuser(
+        superuser_engine,
+        "INSERT INTO nexus.chunks (id, org_id, document_id, version_id, ordinal, kind, text, "
+        "char_start, char_end, token_count, content_hash) "
+        "SELECT gen_random_uuid(), :o, v.document_id, v.id, g, 'passage', 'synthetic', 0, 9, 40, "
+        "decode(md5(random()::text), 'hex') "
+        "FROM nexus.document_versions v, generate_series(0, 9) g WHERE v.org_id = :o",
+        o=org_id,
+    )
+    identity = EmbeddingIdentity("bench", f"random-{dimensions}", "r", dimensions)
+    before = (
+        await as_superuser(
+            superuser_engine, "SELECT pg_total_relation_size('nexus.chunk_embeddings') AS b"
         )
-        for field in ("org_id", "document_id", "version_id"):
-            await client.create_payload_index(name, field, models.PayloadSchemaType.KEYWORD)
-        base = qdrant_rss_mb()
-        org, doc, ver = (str(uuid.uuid4()) for _ in range(3))
-        for start in range(0, n, 500):
-            await client.upsert(
-                name,
-                points=[
-                    models.PointStruct(
-                        id=str(uuid.uuid4()),
-                        vector=[rng.random() - 0.5 for _ in range(dimensions)],
-                        payload={"org_id": org, "document_id": doc, "version_id": ver},
-                    )
-                    for _ in range(500)
-                ],
-                wait=True,
-            )
-        time.sleep(5)  # let the optimizer settle
-        grown = qdrant_rss_mb() - base
-        print(
-            f"\nqdrant dims={dimensions}: {n} points, RSS delta {grown:.1f} MiB -> {grown / n * 1000:.1f} MiB per 1k chunks"
+    )[0].b
+    started = time.perf_counter()
+    await as_superuser(
+        superuser_engine,
+        "INSERT INTO nexus.chunk_embeddings (org_id, chunk_id, document_id, version_id, "
+        "embedding_key, dimensions, embedding) "
+        "SELECT c.org_id, c.id, c.document_id, c.version_id, :k, :d, CAST(x.v AS extensions.vector) "
+        "FROM nexus.chunks c CROSS JOIN LATERAL ("
+        "  SELECT array_agg(random() - 0.5)::real[] AS v FROM generate_series(1, :d) "
+        "  WHERE c.id IS NOT NULL) x "
+        "WHERE c.org_id = :o",
+        o=org_id,
+        k=identity.key,
+        d=dimensions,
+    )
+    load_s = time.perf_counter() - started
+    await as_superuser(superuser_engine, "ANALYZE nexus.chunk_embeddings")
+    after = (
+        await as_superuser(
+            superuser_engine, "SELECT pg_total_relation_size('nexus.chunk_embeddings') AS b"
         )
-    finally:
-        await client.delete_collection(name)
+    )[0].b
+    versions = [
+        r.id
+        for r in await as_superuser(
+            superuser_engine, "SELECT id FROM nexus.document_versions WHERE org_id = :o", o=org_id
+        )
+    ]
+    # One pooled connection, as in a busy API process: prepared statements are reused.
+    vectors = ChunkVectors(world.app.state.resources.sessions, identity)
+    timings = []
+    for _ in range(30):
+        query = [rng.random() - 0.5 for _ in range(dimensions)]
+        t0 = time.perf_counter()
+        found = await vectors.search(query, org_id=org_id, version_ids=versions, limit=50)
+        timings.append((time.perf_counter() - t0) * 1000)
+        assert len(found) == 50
+    timings.sort()
+    grown = after - before
+    print(
+        f"\npgvector dims={dimensions} chunks={chunks}: {grown / 1e6:.1f} MB "
+        f"({grown / chunks:.0f} B per chunk incl. indexes), load {load_s:.1f} s; "
+        f"exact search top-50 over all {docs} versions p50 {timings[15]:.1f} ms "
+        f"p95 {timings[28]:.1f} ms"
+    )
+    # The vectors are the bulk of the data; the synthetic documents stay like the other benches'.
+    await as_superuser(
+        superuser_engine, "DELETE FROM nexus.chunk_embeddings WHERE org_id = :o", o=org_id
+    )
 
 
 @pytest.mark.parametrize(("docs", "chunks_per_doc"), [(100, 10), (1000, 10), (1000, 1), (10000, 1)])

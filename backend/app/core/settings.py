@@ -24,7 +24,6 @@ DEV_DEFAULT_SECRETS: frozenset[str] = frozenset(
         "migrator-dev-only",
         "api-dev-only",
         "jobs-dev-only",
-        "qdrant-dev-only",
         "nexus-dev-access-key",
         "nexus-dev-secret-key-only",
         "change-me",
@@ -89,9 +88,6 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=5, ge=0, le=50)
     # Required behind transaction-mode poolers (e.g. Supabase's pooler on port 6543).
     db_disable_prepared_statements: bool = False
-
-    qdrant_url: AnyHttpUrl
-    qdrant_api_key: SecretStr | None = None
 
     s3_endpoint_url: AnyHttpUrl | None = None
     s3_region: str = "us-east-1"
@@ -163,8 +159,6 @@ class Settings(BaseSettings):
     gemini_embedding_timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
     gemini_embedding_max_retries: int = Field(default=4, ge=0, le=8)
     gemini_embedding_requests_per_minute: int = Field(default=60, ge=1, le=10_000)
-    # Collection name prefix: the model-specific suffix is appended (nexus_chunks_bge_small_384).
-    qdrant_collection: str = Field(default="nexus_chunks", pattern=r"^[a-z0-9_]{1,40}$")
     # Answer generation (Phase 6). "none" -> evidence-only answers (ADR-009).
     generator_provider: Literal["none", "gemini", "openai_compatible"] = "none"
     generator_model: str | None = None
@@ -202,7 +196,6 @@ class Settings(BaseSettings):
         secrets: list[str] = []
         for value in (
             self.auth_hs256_secret,
-            self.qdrant_api_key,
             self.s3_access_key_id,
             self.s3_secret_access_key,
             self.drain_token,
@@ -326,8 +319,6 @@ def production_violations(settings: Settings) -> list[str]:
         )
     if settings.drain_token is not None and _is_weak(settings.drain_token.get_secret_value()):
         violations.append("NEXUS_DRAIN_TOKEN is too short or a development default")
-    if settings.qdrant_api_key is None or _is_weak(settings.qdrant_api_key.get_secret_value()):
-        violations.append("NEXUS_QDRANT_API_KEY is missing, too short or a development default")
     if _is_weak(settings.s3_secret_access_key.get_secret_value()):
         violations.append(
             "NEXUS_S3_SECRET_ACCESS_KEY is missing, too short or a development default"
@@ -335,8 +326,6 @@ def production_violations(settings: Settings) -> list[str]:
     if settings.s3_access_key_id.get_secret_value().lower() in DEV_DEFAULT_SECRETS:
         violations.append("NEXUS_S3_ACCESS_KEY_ID is a development default")
 
-    if settings.qdrant_url.scheme != "https":
-        violations.append("NEXUS_QDRANT_URL must use https:// in production")
     if settings.s3_endpoint_url is not None and settings.s3_endpoint_url.scheme != "https":
         violations.append("NEXUS_S3_ENDPOINT_URL must use https:// in production")
 

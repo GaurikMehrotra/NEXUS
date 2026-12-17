@@ -1595,10 +1595,6 @@
       },
       "EmbeddingModelOut": {
         "properties": {
-          "collection": {
-            "title": "Collection",
-            "type": "string"
-          },
           "dimensions": {
             "title": "Dimensions",
             "type": "integer"
@@ -1618,6 +1614,10 @@
           "revision": {
             "title": "Revision",
             "type": "string"
+          },
+          "store": {
+            "title": "Store",
+            "type": "string"
           }
         },
         "required": [
@@ -1626,7 +1626,7 @@
           "revision",
           "dimensions",
           "key",
-          "collection"
+          "store"
         ],
         "title": "EmbeddingModelOut",
         "type": "object"
@@ -4517,7 +4517,7 @@
     },
     "/api/v1/health/ready": {
       "get": {
-        "description": "Database (at the expected schema revision), vector store and object storage.",
+        "description": "Database (at the expected schema revision), vector index (pgvector) and object storage.",
         "operationId": "ready_api_v1_health_ready_get",
         "responses": {
           "200": {

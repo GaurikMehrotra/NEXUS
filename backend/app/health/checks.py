@@ -17,7 +17,6 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from botocore.exceptions import ClientError
 from pydantic import BaseModel
-from qdrant_client.http.exceptions import UnexpectedResponse
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -72,6 +71,25 @@ def database_check(engine: AsyncEngine, heads: set[str]) -> Check:
     return check
 
 
+def vector_index_check(engine: AsyncEngine) -> Check:
+    """The vector index is pgvector inside the same PostgreSQL database (ADR-012): the
+    ``vector`` extension must be installed and ``nexus.chunk_embeddings`` readable."""
+
+    async def check() -> None:
+        async with engine.connect() as conn:
+            installed = await conn.scalar(
+                text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
+            )
+            if installed is None:
+                raise SchemaOutdatedError
+            try:
+                await conn.execute(text("SELECT 1 FROM nexus.chunk_embeddings LIMIT 0"))
+            except DBAPIError as exc:
+                raise SchemaOutdatedError from exc
+
+    return check
+
+
 def _chain(exc: BaseException) -> list[BaseException]:
     """The exception and its causes, outermost first (clients often wrap socket errors)."""
     seen: list[BaseException] = []
@@ -92,8 +110,6 @@ def _categorize_one(exc: BaseException) -> ErrorCategory:
         return "timeout"
     if isinstance(exc, SchemaOutdatedError):
         return "schema_outdated"
-    if isinstance(exc, UnexpectedResponse) and exc.status_code in (401, 403):
-        return "unauthorized"
     if isinstance(exc, ClientError):
         code = str(exc.response.get("Error", {}).get("Code", ""))
         status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")

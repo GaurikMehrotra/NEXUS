@@ -25,13 +25,19 @@ def check(response: httpx.Response, name: str) -> dict[str, Any]:
     return result
 
 
-def assert_only_down(response: httpx.Response, name: str, error: str) -> None:
+def assert_only_down(response: httpx.Response, name: str | set[str], error: str) -> None:
+    names = {name} if isinstance(name, str) else name
     assert response.status_code == 503
     body = response.json()
     assert body["status"] == "not_ready"
-    assert check(response, name) == {**check(response, name), "status": "down", "error": error}
-    others = {k: v["status"] for k, v in body["checks"].items() if k != name}
+    for down in names:
+        assert check(response, down) == {**check(response, down), "status": "down", "error": error}
+    others = {k: v["status"] for k, v in body["checks"].items() if k not in names}
     assert set(others.values()) == {"up"}, others
+
+
+# The vector index is pgvector inside the same database (ADR-012): it is down with it.
+DATABASE = {"database", "vector_store"}
 
 
 async def test_ready_when_all_dependencies_are_up() -> None:
@@ -45,29 +51,29 @@ async def test_ready_when_all_dependencies_are_up() -> None:
 
 
 async def test_database_unreachable() -> None:
-    assert_only_down(await readiness(database_url=BAD_DB_PORT), "database", "unavailable")
+    assert_only_down(await readiness(database_url=BAD_DB_PORT), DATABASE, "unavailable")
 
 
 async def test_database_wrong_credentials() -> None:
-    assert_only_down(await readiness(database_url=BAD_DB_PASSWORD), "database", "unauthorized")
+    assert_only_down(await readiness(database_url=BAD_DB_PASSWORD), DATABASE, "unauthorized")
 
 
 async def test_database_schema_not_at_expected_revision() -> None:
     alembic("downgrade", "base")
     try:
-        assert_only_down(await readiness(), "database", "schema_outdated")
+        assert_only_down(await readiness(), DATABASE, "schema_outdated")
     finally:
         alembic("upgrade", "head")
 
 
-async def test_vector_store_unreachable() -> None:
-    response = await readiness(qdrant_url=f"http://localhost:{UNREACHABLE_PORT}")
-    assert_only_down(response, "vector_store", "unavailable")
-
-
-async def test_vector_store_wrong_api_key() -> None:
-    response = await readiness(qdrant_api_key="wrong-key-value")
-    assert_only_down(response, "vector_store", "unauthorized")
+async def test_vector_index_needs_the_chunk_embeddings_table() -> None:
+    alembic("downgrade", "0009")
+    try:
+        response = await readiness()
+        assert check(response, "vector_store")["error"] == "schema_outdated"
+        assert response.status_code == 503
+    finally:
+        alembic("upgrade", "head")
 
 
 async def test_storage_unreachable() -> None:
@@ -86,6 +92,6 @@ async def test_storage_missing_bucket() -> None:
 
 
 async def test_response_never_contains_credentials_or_hosts() -> None:
-    response = await readiness(database_url=BAD_DB_PASSWORD, qdrant_api_key="wrong-key-value")
+    response = await readiness(database_url=BAD_DB_PASSWORD, s3_secret_access_key="wrong-key-value")
     for leaked in ("wrong-password", "wrong-key-value", "localhost", "5432", "nexus_api"):
         assert leaked not in response.text

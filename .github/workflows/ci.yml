@@ -40,9 +40,9 @@ jobs:
         run: |
           uv run mypy
           uv run mypy ../scripts/check_licenses.py
-      - name: Start Postgres, Qdrant and object storage
+      - name: Start Postgres (with pgvector) and object storage
         working-directory: .
-        run: $COMPOSE up -d --wait postgres qdrant storage
+        run: $COMPOSE up -d --wait postgres storage
       - name: Migrations upgrade, downgrade, upgrade (development database)
         env:
           NEXUS_MIGRATION_DATABASE_URL: postgresql+asyncpg://nexus_migrator:migrator-dev-only@localhost:5432/nexus

@@ -1,4 +1,4 @@
-"""End-to-end pipeline tests against real PostgreSQL, Qdrant and object storage."""
+"""End-to-end pipeline tests against real PostgreSQL (with pgvector) and object storage."""
 
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ async def test_keyword_only_ingestion_ends_partially_processed_but_searchable(
         v=version_id,
     )
     assert postings[0].n >= 1
-    # Keyword-searchable versions are part of the authorized set; nothing went to Qdrant.
+    # Keyword-searchable versions are part of the authorized set; no vectors were stored.
     authorized = await sql(
         superuser_engine,
         "SELECT version_id FROM nexus.authorized_versions(:u, :o)",
@@ -105,7 +105,7 @@ async def test_keyword_only_ingestion_ends_partially_processed_but_searchable(
         o=org_id,
     )
     assert [str(r.version_id) for r in authorized] == [version_id]
-    assert await keyword_only.points() == []
+    assert await keyword_only.points(version_id=version_id) == []
 
 
 async def test_full_ingestion_with_embeddings_completes_and_indexes_vectors(

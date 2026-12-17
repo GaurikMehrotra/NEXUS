@@ -394,7 +394,7 @@ class EmbeddingModelOut(BaseModel):
     revision: str
     dimensions: int
     key: str
-    collection: str
+    store: str
 
 
 class EmbeddingIndexOut(BaseModel):
@@ -485,7 +485,7 @@ async def embedding_status(
             revision=i.revision,
             dimensions=i.dimensions,
             key=i.key,
-            collection=vectors.collection if vectors is not None else "",
+            store=vectors.store if vectors is not None else "",
         )
     return EmbeddingStatusOut(
         configured=configured,

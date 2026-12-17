@@ -15,7 +15,6 @@ from app.main import create_app
 PLACEHOLDERS = {
     "env": "development",
     "database_url": "postgresql+asyncpg://openapi:openapi@localhost/openapi",
-    "qdrant_url": "http://localhost:6333",
     "s3_bucket": "openapi",
     "s3_access_key_id": "openapi",
     "s3_secret_access_key": "openapi",

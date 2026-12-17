@@ -35,7 +35,6 @@ TEST_WORKER_DB = os.environ.get(
     "NEXUS_TEST_WORKER_DATABASE_URL",
     "postgresql+asyncpg://nexus_jobs:jobs-dev-only@localhost:5432/nexus_test",
 )
-TEST_QDRANT_URL = os.environ.get("NEXUS_TEST_QDRANT_URL", "http://localhost:6333")
 TEST_S3_URL = os.environ.get("NEXUS_TEST_S3_ENDPOINT_URL", "http://localhost:7070")
 
 # An address nothing listens on, for "dependency down" tests.
@@ -47,8 +46,6 @@ def make_settings(**overrides: Any) -> Settings:
         "env": "test",
         "log_level": "INFO",
         "database_url": TEST_DB,
-        "qdrant_url": TEST_QDRANT_URL,
-        "qdrant_api_key": "qdrant-dev-only",
         "s3_endpoint_url": TEST_S3_URL,
         "s3_bucket": "nexus-documents",
         "s3_access_key_id": "nexus-dev-access-key",

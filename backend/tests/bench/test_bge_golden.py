@@ -79,9 +79,7 @@ async def test_golden_v2_keyword_dense_hybrid(
     world.app.state.resources = dataclasses.replace(
         resources,
         embedder=embedder,
-        chunk_vectors=ChunkVectors(
-            resources.vector_store.client, bge_pipeline.prefix, embedder.identity
-        ),
+        chunk_vectors=ChunkVectors(resources.sessions, embedder.identity),
     )
     try:
         status = await owner.get(f"/api/v1/orgs/{org_id}/embeddings/status")
