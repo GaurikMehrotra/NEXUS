@@ -1,6 +1,8 @@
 # NEXUS Project Status
 
-Last updated: 2026-12-14
+Last updated: 2026-12-17
+
+The repository was recreated on 2026-12-16 with its history preserved. The links for phases 0–12 point to pull request numbers in the earlier repository, so they may not open. In the current repository, [PR #1](https://github.com/GaurikMehrotra/NEXUS/pull/1) updates the secret-scan fingerprints and [PR #2](https://github.com/GaurikMehrotra/NEXUS/pull/2) adds the embedding models.
 
 | Phase | Name | Status | Branch / PR |
 |---|---|---|---|
@@ -17,9 +19,30 @@ Last updated: 2026-12-14
 | 10 | UI polish and product experience | **Merged** | [PR #11](https://github.com/GaurikMehrotra/NEXUS/pull/11) |
 | 11 | Evaluation and optimization | **Merged** | [PR #12](https://github.com/GaurikMehrotra/NEXUS/pull/12) |
 | 12 | Deployment and launch | **Merged** (deployment itself not performed) | [PR #13](https://github.com/GaurikMehrotra/NEXUS/pull/13) |
-| — | Approved embedding models (BGE Small local; optional paid Gemini) | **In review** | `feature/semantic-embeddings-bge` |
+| — | Approved embedding models (BGE Small local; optional paid Gemini) | **In review** | `feature/semantic-embeddings-bge` ([PR #2](https://github.com/GaurikMehrotra/NEXUS/pull/2)) |
+| — | Vectors in PostgreSQL with pgvector (Qdrant removed); Supabase deployment guide | **In review** | `feature/pgvector-store` (stacked on PR #2) |
 
-The application runs locally (API, web app, PostgreSQL, Qdrant, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are extracted, chunked, keyword-indexed and embedded with the local `BAAI/bge-small-en-v1.5` model by a background worker (status `completed`; `partially_processed` when embeddings are switched off with `NEXUS_EMBEDDING_PROVIDER=none`). Keyword, dense and hybrid retrieval and grounded answers are available; reranking is not (no reranker is approved). Nothing is deployed.
+The application runs locally (API, web app, PostgreSQL with pgvector, object storage) with real health checks, sign-in, organizations, members, invitations, departments, groups, an audit log, document upload and storage, collections, versioning, ACLs and elevation. Uploaded documents are extracted, chunked, keyword-indexed and embedded with the local `BAAI/bge-small-en-v1.5` model by a background worker (status `completed`; `partially_processed` when embeddings are switched off with `NEXUS_EMBEDDING_PROVIDER=none`). Keyword, dense and hybrid retrieval and grounded answers are available; reranking is not (no reranker is approved). Nothing is deployed.
+
+## pgvector (ADR-012) evidence — in review
+
+Design: [ADR-012](adr/012-pgvector-in-postgres.md). Checks run on 2026-12-17 in the development container against PostgreSQL 17.8 with pgvector 0.8.1 (image pinned by digest) and versitygw.
+
+| Criterion | Evidence |
+|---|---|
+| Storage and identity | `nexus.chunk_embeddings` (migration 0010): every row carries its model key, organization, document and version, and no text. The database refuses a vector whose length contradicts its `dimensions`. Deleting a chunk deletes its vectors (`tests/integration/test_embeddings.py`, 27 tests) |
+| Isolation | searches filter on the configured model's key (another model never reads these vectors) and on the authorized versions. Forced row-level security hides other organizations' vectors even from a query that does not filter on them (tested as the API role) |
+| Query plans | each dense search is planned for its own values (`plan_cache_mode = force_custom_plan`). A cached generic plan made a 20k-chunk search take 1.3 s instead of 35 ms. A test checks the setting is applied, and fails when it is removed (checked by mutation) |
+| Readiness and migration | `vector_store` readiness checks the extension and the table, and is down when migration 0010 is missing (tested). Migration 0010 stops with the exact command to run when pgvector is not installed (checked by hand). Downgrade to base and upgrade to head are clean; `alembic check` reports no drift |
+| Retrieval quality | golden set v2 with real BGE on pgvector: all 135 metrics identical to the Qdrant implementation |
+| Resources | see [free-tier-constraints.md](free-tier-constraints.md#measured-vector-storage-and-render-free-emulation-pgvector-adr-012): 2.2 KB per 384-d chunk; 20k chunks p50 34 ms. Render Free emulated with Docker at 512 MB and 0.1 CPU with one ONNX thread: 359 MiB peak, hybrid search p50 0.38 s |
+| Gates | `ruff`, `ruff format`, `mypy --strict` (158 files): clean. `pytest` with the real model required: **603 passed**, coverage 93.4 %. `pnpm lint`, `tsc`, Vitest (124), `pnpm build`, and Playwright full stack (10, real API with BGE and pgvector, desktop and mobile): passed |
+
+### Not verified / open (pgvector)
+
+- Not run on Supabase or Render. Not checked: Supabase's pgvector version and CPU speed, Render's real memory and CPU, and the network latency between them. The deployment guide lists what to check and how to fall back to keyword-only.
+- Vectors stored in Qdrant by an earlier deployment are not migrated; an administrator runs the reindex after the upgrade (runbooks).
+- Search is exact; past about 100k readable chunks per organization an approximate index needs evaluation (ADR-012).
 
 ## Embedding models (ADR-011) evidence — in review
 
@@ -39,10 +62,10 @@ Design: [ADR-011](adr/011-embedding-models-and-index-identity.md). Checks run on
 ### Not verified / open (embeddings)
 
 - **Gemini embeddings have never been called live** (no paid-tier key was available); only a mocked transport was tested.
-- **Render Free compatibility is not claimed.** The API with the model measured 371–455 MiB RSS against a 512 MB limit, on a 4-core development CPU (Render Free has a fraction of one CPU). `render.yaml` keeps `NEXUS_EMBEDDING_PROVIDER=none`.
+- ~~Render Free compatibility is not claimed~~ (updated by the pgvector work: an emulation at 512 MB / 0.1 CPU fits, but Render itself is not measured; see above). At the time, the API with the model measured 371–455 MiB RSS on a 4-core development CPU, and `render.yaml` kept `NEXUS_EMBEDDING_PROVIDER=none`.
 - Chunks of up to 400 words can exceed BGE's 512-token input (dense numeric text: ~820 tokens); their tail is not in the vector (BM25 still indexes it). Ingestion reports `truncated_inputs`. Chunk size was not changed.
 - The golden corpus is small (38 chunks) and lexically friendly; dense precision@5 is lower than BM25 (0.23 vs 0.50) because dense always fills the result list, and injection-category MRR is lower (0.87 vs 1.00).
-- Old collections are not removed automatically; see the reindex runbook.
+- Old collections are not removed automatically; see the reindex runbook. (With pgvector: an old model's vectors are not removed automatically.)
 
 ## Phase 5 evidence (in progress)
 

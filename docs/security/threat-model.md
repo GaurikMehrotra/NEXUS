@@ -43,15 +43,13 @@ flowchart LR
   end
   subgraph Data
     PG[(PostgreSQL)]
-    Q[(Qdrant)]
     S[(Storage)]
   end
   B -- "TB1: JWT, inputs" --> API
   F -- "TB2: parsers" --> API
   API -- "TB3: prompts out, JSON in" --> M
   API --> AZ --> PG
-  API -- "TB4: network creds" --> Q
-  API -- "TB4" --> S
+  API -- "TB4: network creds" --> S
 ```
 
 - **TB1** browser → API: all input untrusted; identity only from verified JWT.

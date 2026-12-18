@@ -280,11 +280,11 @@ Index: `(priority, run_after) WHERE status = 'queued'`; `(lease_expires_at) WHER
 - `partially_processed` (keyword-indexed, no vectors) is retrievable: `authorized_versions` admits `completed` and `partially_processed`, and the `acl_epoch` trigger fires when retrievability changes.
 - The first chunk of each section is its *head* (`kind = section` when it begins with the heading); the section's other chunks have `parent_chunk_id` pointing at the head.
 - `pipeline_stage_runs.status` is one of `running`, `succeeded`, `failed`, `skipped`; stages are `extract`, `chunk`, `embed`, `index`, `verify`, `activate`.
-- Chunk IDs are `uuid5(version_id, "chunks_v1:" + ordinal)`; Qdrant point payloads hold only `org_id`, `document_id`, `version_id` (ADR-008).
+- Chunk IDs are `uuid5(version_id, "chunks_v1:" + ordinal)`; vector rows hold only identifiers and the vector, never text (ADR-008; `chunk_embeddings` below).
 
 **Retrieval tables (Phase 5).** `retrieval_traces(id, org_id, user_id, strategy, query_hash, params, stats, results, acl_epoch, latency_ms, created_at)` stores identifiers and scores only: no passage text and no query text (a SHA-256 and the analyzed stems in `stats`). `evaluation_runs(id, org_id, user_id, dataset, k, params, results, created_at)` stores metrics. Both have forced row-level security. `nexus.authorized_versions_among(user, org, versions[])` applies the `authorized_versions` rule to a given set (a test asserts equality).
 
-**`version_embeddings`** (migration 0009, [ADR-011](adr/011-embedding-models-and-index-identity.md)) — one row per (version, embedding model identity), written only after that version's vectors are stored in the model's Qdrant collection and counted. Tenant RLS (forced).
+**`version_embeddings`** (migration 0009, [ADR-011](adr/011-embedding-models-and-index-identity.md)) — one row per (version, embedding model identity), written only after that version's vectors are stored in `chunk_embeddings` under the model's key and counted. Tenant RLS (forced).
 
 | Column | Type | Notes |
 |---|---|---|
@@ -295,7 +295,19 @@ Index: `(priority, run_after) WHERE status = 'queued'`; `(lease_expires_at) WHER
 | chunk_count | integer | vectors stored and verified |
 | embedded_at | timestamptz | |
 
-Reprocessing a version deletes its rows (and its vectors in every model's collection); dense retrieval requires a row for the active model for every readable version.
+Reprocessing a version deletes its rows (and its vectors for every model); dense retrieval requires a row for the active model for every readable version. Migration 0010 deleted all rows, because the vectors they recorded were in Qdrant (runbooks: reindex after upgrading).
+
+**`chunk_embeddings`** (migration 0010, [ADR-012](adr/012-pgvector-in-postgres.md)). One dense vector per (chunk, embedding model identity), stored with pgvector. The `vector` type lives in schema `extensions`, installed by `infrastructure/postgres/enable-pgvector.sql` before migrating. Tenant RLS (forced). There is no text column: chunk text stays in `chunks` and is loaded only after authorization (ADR-008).
+
+| Column | Type | Notes |
+|---|---|---|
+| org_id, chunk_id | uuid | FK `(org_id, chunk_id)` → `chunks` ON DELETE CASCADE; PK `(chunk_id, embedding_key)` |
+| document_id, version_id | uuid | FK `(org_id, version_id)` → `document_versions` ON DELETE CASCADE |
+| embedding_key | text | the model identity, as in `version_embeddings`; searches filter on it, so one model never reads another's vectors |
+| dimensions | integer | 1–4096; `CHECK (vector_dims(embedding) = dimensions)` |
+| embedding | `extensions.vector` | finite values only (rejected in code before insert) |
+
+Indexes: `(org_id, embedding_key, version_id)` for search, `(version_id)` and `(document_id)` for replacement and purge. Search is exact cosine distance (`<=>`) over the authorized versions. There is no approximate (HNSW) index: an approximate index applied before the authorization filter can return fewer results than asked for (ADR-012).
 
 ### 3.4 Conversations and answers (Phase 6)
 
@@ -345,12 +357,12 @@ Later phases add `bookmarks`, `knowledge_gaps` and `conflict_reports` (Phase 9).
 
 ## 4. Deletion behaviour summary
 
-| Action | Database | Qdrant | Storage |
+| Action | Database | Vectors (`chunk_embeddings`) | Storage |
 |---|---|---|---|
 | Archive | `lifecycle_status = archived` (instant exclusion) | kept | kept |
 | Restore | `active` | kept | kept |
-| Permanent delete | `deleting` immediately (tombstone) → chunks/postings deleted → `deleted`, row retained with title cleared to `[deleted]` for audit integrity | points deleted by `document_id`, then count verified = 0 | all version objects deleted, then verified absent |
-| Organization deleted | all rows removed by purge job after a 7-day grace period | all org points deleted | prefix deleted |
+| Permanent delete | `deleting` immediately (tombstone) → chunks/postings deleted → `deleted`, row retained with title cleared to `[deleted]` for audit integrity | rows deleted by `document_id`, then count verified = 0 | all version objects deleted, then verified absent |
+| Organization deleted | all rows removed by purge job after a 7-day grace period | removed with the organization's chunks (cascade) | prefix deleted |
 
 ### Bookmarks (Phase 9, migration 0008)
 

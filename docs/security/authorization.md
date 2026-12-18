@@ -3,7 +3,7 @@
 Status: **Phase 0 — approved design, not yet implemented.**
 Decisions recorded: [ADR-003](../adr/003-query-time-authorized-version-set.md), [ADR-004](../adr/004-admin-content-separation-and-elevation.md), [ADR-007](../adr/007-rls-and-database-roles.md).
 
-PostgreSQL is the single authority for every access decision. Qdrant, the reranker, the LLM and the frontend never decide access.
+PostgreSQL is the single authority for every access decision. The vector index (pgvector, in the same database) never decides access, and neither do the reranker, the LLM and the frontend never decide access.
 
 ---
 
@@ -112,12 +112,12 @@ V(user, org) = { d.current_version_id
 
 Implemented as a single SQL query (a set-returning function in the `access` module), executed in the request transaction. `V` is:
 
-- the **Qdrant filter** for dense search (`version_id ∈ V`, plus `org_id`);
+- the **vector filter** for dense search (`version_id ∈ V`, plus `org_id` and the configured model's `embedding_key`, under row-level security);
 - the **corpus** for BM25 (term statistics are computed over `V` only — see [ADR-002](../adr/002-exact-bm25-in-postgres.md));
 - re-checked against candidates after fusion (defense in depth);
 - re-checked for every citation before the response is returned.
 
-Because permissions are not copied into Qdrant payloads, a revocation, deletion or new version takes effect on the **next request** without any index update. Scaling limit and migration path are discussed in [ADR-003](../adr/003-query-time-authorized-version-set.md).
+Because permissions are not copied into vector rows, a revocation, deletion or new version takes effect on the **next request** without any index update. Scaling limit and migration path are discussed in [ADR-003](../adr/003-query-time-authorized-version-set.md).
 
 ---
 
@@ -128,10 +128,10 @@ Because permissions are not copied into Qdrant payloads, a revocation, deletion 
 | 1 | Authenticate | Verify JWT signature (JWKS), `exp`, `nbf`, `iss`, `aud`; map `sub` to `users` |
 | 2 | Resolve tenant | `org_id` from the URL path is a selector; active membership verified in PostgreSQL. Body/query `org_id`, `role`, `tenant` fields are never read for authorization |
 | 3 | Set DB context | `SET LOCAL app.user_id`, `app.org_id` in the request transaction; RLS policies key on them |
-| 4 | Dense retrieval | Qdrant filter `org_id = X AND version_id ∈ V` |
+| 4 | Dense retrieval | `chunk_embeddings` filter `org_id = X AND embedding_key = K AND version_id = ANY(V)`, with forced RLS on the table |
 | 5 | Keyword retrieval | BM25 SQL joins only chunks whose `version_id ∈ V` |
 | 6 | Candidate revalidation | After fusion: every candidate's `version_id ∈ V` (recomputed in same snapshot); failures dropped and counted in trace |
-| 7 | Text loading | Chunk text is loaded from PostgreSQL only for revalidated candidates. Qdrant never returns text |
+| 7 | Text loading | Chunk text is loaded from PostgreSQL only for revalidated candidates. Vector search never returns text (the table has none) |
 | 8 | Reranker / LLM input | Built only from step-7 text |
 | 9 | Citation validation | Each cited chunk ∈ authorized passages for this request |
 | 10 | Response / history | On every history read, cited versions are re-checked; answers with unreadable sources are redacted |
@@ -175,7 +175,7 @@ Each row becomes at least one automated test, starting in the phase that introdu
 | AZ-09 | Restricted document, allow on its collection only | deny |
 | AZ-10 | Grant revoked between two turns of a conversation | follow-up cannot retrieve; earlier answer redacted on reload |
 | AZ-11 | Old citation ID replayed after revocation | 404 |
-| AZ-12 | Document archived / tombstoned while Qdrant still holds its points | never retrieved |
+| AZ-12 | Document archived / tombstoned while its vector rows still exist | never retrieved |
 | AZ-13 | New version processing (incomplete) | old version served; new one never visible until completed |
 | AZ-14 | Unauthorized chunk text reaching reranker or generator | asserted impossible by spying on provider fakes in tests |
 | AZ-15 | Admin adds themselves to a group with access via ACL editor | rejected (self-grant guard) |

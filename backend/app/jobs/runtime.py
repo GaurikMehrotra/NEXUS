@@ -26,7 +26,6 @@ from app.ingestion.vectors import ChunkVectors
 from app.jobs.queue import JobQueue
 from app.jobs.worker import JobContext, Worker
 from app.providers.storage import ObjectStorage, S3Storage
-from app.providers.vector_store import QdrantVectorStore
 
 _log = get_logger("nexus.worker")
 
@@ -49,7 +48,6 @@ def build_worker(
     settings: Settings,
     *,
     storage: ObjectStorage | None = None,
-    vector_store: QdrantVectorStore | None = None,
     embedder: Embedder | None = None,
     use_configured_embedder: bool = True,
     worker_id: str | None = None,
@@ -68,14 +66,9 @@ def build_worker(
     if storage is None:
         storage = S3Storage(settings)
         closers.append(storage.close)
-    if vector_store is None:
-        vector_store = QdrantVectorStore(settings)
-        closers.append(vector_store.close)
     if embedder is None and use_configured_embedder:
         embedder = build_embedder(settings)
-    vectors = ChunkVectors(
-        vector_store.client, settings.qdrant_collection, embedder.identity if embedder else None
-    )
+    vectors = ChunkVectors(sessions, embedder.identity if embedder else None)
     deps = IngestDeps(settings=settings, storage=storage, vectors=vectors, embedder=embedder)
 
     async def purge(ctx: JobContext) -> None:

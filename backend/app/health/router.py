@@ -52,7 +52,7 @@ async def live() -> Liveness:
     responses={503: {"model": ReadinessReport, "description": "A dependency is unavailable"}},
 )
 async def ready(request: Request, response: Response) -> ReadinessReport:
-    """Database (at the expected schema revision), vector store and object storage."""
+    """Database (at the expected schema revision), vector index (pgvector) and object storage."""
     resources = request.app.state.resources
     report = await run_checks(resources.checks, resources.settings.health_check_timeout_seconds)
     response.headers["Cache-Control"] = "no-store"

@@ -9,7 +9,6 @@ from typing import Any
 import httpx
 import pytest
 from botocore.exceptions import ClientError
-from qdrant_client.http.exceptions import UnexpectedResponse
 
 from app.health.checks import SchemaOutdatedError, categorize, expected_schema_heads, run_checks
 
@@ -83,7 +82,6 @@ def _client_error(code: str, status: int) -> ClientError:
         (_client_error("InvalidAccessKeyId", 403), "unauthorized"),
         (_client_error("404", 404), "unavailable"),
         (_client_error("InternalError", 500), "error"),
-        (UnexpectedResponse(401, "Unauthorized", b"", httpx.Headers()), "unauthorized"),
         (ValueError("weird"), "error"),
         (wrapped(httpx.ConnectError("refused")), "unavailable"),
         (wrapped(httpx.ReadTimeout("slow")), "timeout"),

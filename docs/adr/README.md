@@ -11,7 +11,8 @@ Short records of decisions that are expensive to reverse. Format: context, decis
 | [005](005-postgres-job-queue.md) | Durable PostgreSQL job queue with replaceable interface | Accepted |
 | [006](006-authentication-verification.md) | JWT verification via JWKS; guarded local dev signer | Accepted |
 | [007](007-rls-and-database-roles.md) | Private schema, database roles and Row Level Security | Accepted |
-| [008](008-chunk-text-and-provenance-in-postgres.md) | Chunk text and provenance stored in PostgreSQL; Qdrant holds no text | Accepted |
+| [008](008-chunk-text-and-provenance-in-postgres.md) | Chunk text and provenance stored in PostgreSQL; Qdrant holds no text | Accepted (vector store amended by 012) |
 | [009](009-answer-modes-and-citation-validation.md) | Answer modes (generated / evidence-only / abstained) and server-side citation validation | Accepted |
 | [010](010-provider-adapters.md) | Provider adapters; S3 API for all object storage | Accepted |
-| [011](011-embedding-models-and-index-identity.md) | Approved embedding models, model-specific indexes and staged re-embedding | Accepted |
+| [011](011-embedding-models-and-index-identity.md) | Approved embedding models, model-specific indexes and staged re-embedding | Accepted (storage amended by 012) |
+| [012](012-pgvector-in-postgres.md) | Chunk vectors in PostgreSQL with pgvector; Qdrant removed | Accepted |

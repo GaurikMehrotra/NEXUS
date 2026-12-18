@@ -1,96 +1,98 @@
-"""Qdrant access for chunk vectors (ADR-008, ADR-011): vector plus
-``{org_id, document_id, version_id}`` only. No text is stored in Qdrant.
+"""Chunk vectors in PostgreSQL with pgvector (ADR-008, ADR-011, ADR-012).
 
-Each embedding model has its own collection, ``<prefix>_<model suffix>`` (for example
-``nexus_chunks_bge_small_384``), created with the model's identity in the collection metadata.
-A collection whose identity or vector parameters differ from the configured model is refused:
-vectors from different models are never mixed, even when their dimensions match."""
+Table ``nexus.chunk_embeddings`` holds one row per (chunk, embedding model identity): the
+vector plus ``{org_id, document_id, version_id}``. No text is copied; chunk text stays in
+``nexus.chunks``. Row-level security isolates organizations like every other tenant table, and
+the foreign key to ``nexus.chunks`` deletes a chunk's vectors with the chunk.
+
+Every row carries the full model identity key (``provider:model@revision:dims:vN``) and its
+dimension, enforced by a check constraint. Queries always select one key, so vectors from
+different models are never mixed, even when their dimensions match. Rows of other models stay
+until an operator removes them (a model switch never deletes the previous index).
+
+Search is exact (no approximate index): it scans only the vectors of versions the caller may
+read, so a permission filter can never cause an approximate index to return too few results.
+See ADR-012 for the scale at which an HNSW index would be added."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from qdrant_client import AsyncQdrantClient, models
+from sqlalchemy import text
+
+from app.db.engine import SessionFactory
+from app.db.session import scoped_transaction
 
 if TYPE_CHECKING:
     from app.ingestion.embedding import EmbeddingIdentity
 
-UPSERT_BATCH = 128
-METADATA_KEY = "nexus_embedding"
+INSERT_BATCH = 128
+TABLE = "nexus.chunk_embeddings"
+
+_INSERT = text(f"""
+INSERT INTO {TABLE}
+  (org_id, chunk_id, document_id, version_id, embedding_key, dimensions, embedding)
+VALUES (:org, :chunk, :doc, :version, :key, :dims,
+        CAST(CAST(:embedding AS text) AS extensions.vector))
+""")  # noqa: S608 - constant table name, values are bound parameters
+_DELETE_VERSION_KEY = text(
+    f"DELETE FROM {TABLE} WHERE org_id = :org AND version_id = :version AND embedding_key = :key"  # noqa: S608
+)
+_DELETE_VERSION = text(f"DELETE FROM {TABLE} WHERE org_id = :org AND version_id = :version")  # noqa: S608
+_DELETE_DOCUMENT = text(f"DELETE FROM {TABLE} WHERE org_id = :org AND document_id = :doc")  # noqa: S608
+_COUNT_VERSION = text(
+    f"SELECT count(*) FROM {TABLE} "  # noqa: S608
+    "WHERE org_id = :org AND version_id = :version AND embedding_key = :key"
+)
+_COUNT_DOCUMENT = text(f"SELECT count(*) FROM {TABLE} WHERE org_id = :org AND document_id = :doc")  # noqa: S608
+_SEARCH = """
+SELECT e.chunk_id, 1 - (e.embedding OPERATOR(extensions.<=>) q.v) AS score
+  FROM {table} e,
+       (SELECT CAST(CAST(:query AS text) AS extensions.vector) AS v) q
+ WHERE e.org_id = :org AND e.embedding_key = :key AND e.dimensions = :dims
+   AND e.version_id = ANY(CAST(:versions AS uuid[])) {documents}
+ ORDER BY e.embedding OPERATOR(extensions.<=>) q.v, e.chunk_id
+ LIMIT :limit
+"""
+_CUSTOM_PLAN = text("SET LOCAL plan_cache_mode = force_custom_plan")
+_SEARCH_ALL = text(_SEARCH.format(table=TABLE, documents=""))
+_SEARCH_DOCUMENTS = text(
+    _SEARCH.format(table=TABLE, documents="AND e.document_id = ANY(CAST(:documents AS uuid[]))")
+)
 
 
 class VectorIdentityError(RuntimeError):
-    """The Qdrant collection belongs to another model or has the wrong parameters."""
+    """A vector does not match the configured model (wrong dimension or no model)."""
+
+
+def to_pgvector(vector: Sequence[float]) -> str:
+    """pgvector's text form. Non-finite values are refused (pgvector rejects them too)."""
+    if not all(math.isfinite(v) for v in vector):
+        raise VectorIdentityError("refusing a vector with non-finite values")
+    return "[" + ",".join(repr(float(v)) for v in vector) + "]"
 
 
 class ChunkVectors:
-    def __init__(
-        self, client: AsyncQdrantClient, prefix: str, identity: EmbeddingIdentity | None
-    ) -> None:
-        self._client = client
-        self._prefix = prefix
+    """Vectors of the configured embedding model; deletes and counts span every model."""
+
+    def __init__(self, sessions: SessionFactory, identity: EmbeddingIdentity | None) -> None:
+        self._sessions = sessions
         self.identity = identity
-        self.collection = f"{prefix}_{identity.collection_suffix}" if identity else None
+        self.store = f"postgres:{TABLE}"
 
-    def _require(self) -> tuple[str, EmbeddingIdentity]:
-        if self.collection is None or self.identity is None:
+    def _require(self) -> EmbeddingIdentity:
+        if self.identity is None:
             raise VectorIdentityError("no embedding model is configured")
-        return self.collection, self.identity
+        return self.identity
 
-    async def ensure_collection(self) -> None:
-        """Create the model's collection, or check that the existing one is the model's."""
-        collection, identity = self._require()
-        if not await self._client.collection_exists(collection):
-            await self._client.create_collection(
-                collection,
-                vectors_config=models.VectorParams(
-                    size=identity.dimensions, distance=models.Distance.COSINE
-                ),
-                metadata={METADATA_KEY: identity.as_metadata()},
-            )
-            for field in ("org_id", "document_id", "version_id"):
-                await self._client.create_payload_index(
-                    collection, field, models.PayloadSchemaType.KEYWORD
-                )
-            return
-        await self.validate()
-
-    async def validate(self) -> bool:
-        """False if the collection does not exist yet; raises if it belongs to another model."""
-        collection, identity = self._require()
-        if not await self._client.collection_exists(collection):
-            return False
-        info = await self._client.get_collection(collection)
-        params = info.config.params.vectors
-        size = getattr(params, "size", None)
-        distance = getattr(params, "distance", None)
-        stored = (info.config.metadata or {}).get(METADATA_KEY) or {}
-        if size != identity.dimensions or distance != models.Distance.COSINE:
+    def _check_dimension(self, vector: Sequence[float], identity: EmbeddingIdentity) -> None:
+        if len(vector) != identity.dimensions:
             raise VectorIdentityError(
-                f"Qdrant collection {collection} has size={size} distance={distance}; "
-                f"{identity.model} needs size={identity.dimensions} distance=Cosine"
+                f"refusing a {len(vector)}-dimension vector for {identity.key}"
             )
-        if stored.get("key") != identity.key:
-            built_for = stored.get("key") or "an unknown model"
-            raise VectorIdentityError(
-                f"Qdrant collection {collection} was built for {built_for}, not {identity.key}; "
-                "it will not be reused. Use another NEXUS_QDRANT_COLLECTION prefix or remove "
-                "that collection, then reindex"
-            )
-        return True
-
-    async def _family(self) -> list[str]:
-        """Every NEXUS chunk collection under this prefix, whatever its model."""
-        names = [c.name for c in (await self._client.get_collections()).collections]
-        return [n for n in names if n == self._prefix or n.startswith(f"{self._prefix}_")]
-
-    @staticmethod
-    def _filter(field: str, value: UUID) -> models.Filter:
-        return models.Filter(
-            must=[models.FieldCondition(key=field, match=models.MatchValue(value=str(value)))]
-        )
 
     async def replace_version(
         self,
@@ -100,43 +102,37 @@ class ChunkVectors:
         version_id: UUID,
         points: Sequence[tuple[UUID, Sequence[float]]],
     ) -> None:
-        """Delete the version's points, then upsert ``points`` (idempotent per version)."""
-        collection, identity = self._require()
+        """Replace the version's vectors for the configured model, in one transaction."""
+        identity = self._require()
         for _, vector in points:
-            if len(vector) != identity.dimensions:
-                raise VectorIdentityError(
-                    f"refusing a {len(vector)}-dimension vector for {identity.key}"
-                )
-        await self._delete(collection, self._filter("version_id", version_id))
-        payload = {
-            "org_id": str(org_id),
-            "document_id": str(document_id),
-            "version_id": str(version_id),
-        }
-        for i in range(0, len(points), UPSERT_BATCH):
-            batch = points[i : i + UPSERT_BATCH]
-            await self._client.upsert(
-                collection,
-                points=[
-                    models.PointStruct(id=str(pid), vector=list(vector), payload=payload)
-                    for pid, vector in batch
-                ],
-                wait=True,
+            self._check_dimension(vector, identity)
+        rows = [
+            {
+                "org": org_id,
+                "chunk": chunk,
+                "doc": document_id,
+                "version": version_id,
+                "key": identity.key,
+                "dims": identity.dimensions,
+                "embedding": to_pgvector(vector),
+            }
+            for chunk, vector in points
+        ]
+        async with scoped_transaction(self._sessions, org_id=org_id) as session:
+            await session.execute(
+                _DELETE_VERSION_KEY, {"org": org_id, "version": version_id, "key": identity.key}
             )
+            for i in range(0, len(rows), INSERT_BATCH):
+                await session.execute(_INSERT, rows[i : i + INSERT_BATCH])
 
-    async def _delete(self, collection: str, flt: models.Filter) -> None:
-        await self._client.delete(
-            collection, points_selector=models.FilterSelector(filter=flt), wait=True
-        )
+    async def delete_version(self, org_id: UUID, version_id: UUID) -> None:
+        """Remove the version's vectors of every model (no stale vectors)."""
+        async with scoped_transaction(self._sessions, org_id=org_id) as session:
+            await session.execute(_DELETE_VERSION, {"org": org_id, "version": version_id})
 
-    async def delete_version(self, version_id: UUID) -> None:
-        """Remove the version's vectors from every model's collection (no stale vectors)."""
-        for collection in await self._family():
-            await self._delete(collection, self._filter("version_id", version_id))
-
-    async def delete_document(self, document_id: UUID) -> None:
-        for collection in await self._family():
-            await self._delete(collection, self._filter("document_id", document_id))
+    async def delete_document(self, org_id: UUID, document_id: UUID) -> None:
+        async with scoped_transaction(self._sessions, org_id=org_id) as session:
+            await session.execute(_DELETE_DOCUMENT, {"org": org_id, "doc": document_id})
 
     async def search(
         self,
@@ -148,44 +144,41 @@ class ChunkVectors:
         limit: int,
     ) -> list[tuple[UUID, float]]:
         """Nearest chunks within ``version_ids`` of one organization: (chunk_id, cosine)."""
-        if not version_ids or not await self._exists():
+        identity = self._require()
+        if not version_ids:
             return []
-        collection, identity = self._require()
-        if len(vector) != identity.dimensions:
-            raise VectorIdentityError("query vector has the wrong dimension")
-        must: list[models.Condition] = [
-            models.FieldCondition(key="org_id", match=models.MatchValue(value=str(org_id))),
-            models.FieldCondition(
-                key="version_id", match=models.MatchAny(any=[str(v) for v in version_ids])
-            ),
-        ]
+        self._check_dimension(vector, identity)
+        params = {
+            "query": to_pgvector(vector),
+            "org": org_id,
+            "key": identity.key,
+            "dims": identity.dimensions,
+            "versions": list(version_ids),
+            "limit": limit,
+        }
+        statement = _SEARCH_ALL
         if document_ids:
-            must.append(
-                models.FieldCondition(
-                    key="document_id", match=models.MatchAny(any=[str(d) for d in document_ids])
-                )
+            statement = _SEARCH_DOCUMENTS
+            params["documents"] = list(document_ids)
+        async with scoped_transaction(self._sessions, org_id=org_id) as session:
+            # A cached generic plan cannot use the version list and the query vector well
+            # (measured: ~30 ms becomes 1.2-1.5 s once PostgreSQL switches to it after a few
+            # executions on one connection). Plan each search for its actual values.
+            await session.execute(_CUSTOM_PLAN)
+            rows = (await session.execute(statement, params)).all()
+        return [(row.chunk_id, float(row.score)) for row in rows]
+
+    async def count_version(self, org_id: UUID, version_id: UUID) -> int:
+        """The version's vectors for the configured model."""
+        identity = self._require()
+        async with scoped_transaction(self._sessions, org_id=org_id) as session:
+            count = await session.scalar(
+                _COUNT_VERSION, {"org": org_id, "version": version_id, "key": identity.key}
             )
-        response = await self._client.query_points(
-            collection, query=list(vector), query_filter=models.Filter(must=must), limit=limit
-        )
-        return [(UUID(str(p.id)), float(p.score)) for p in response.points]
+        return int(count or 0)
 
-    async def count_version(self, version_id: UUID) -> int:
-        return await self._count(self._filter("version_id", version_id))
-
-    async def count_document(self, document_id: UUID) -> int:
-        """Vectors of the document across every model's collection (purge verification)."""
-        total = 0
-        for collection in await self._family():
-            flt = self._filter("document_id", document_id)
-            total += (await self._client.count(collection, count_filter=flt, exact=True)).count
-        return total
-
-    async def _count(self, flt: models.Filter) -> int:
-        if not await self._exists():
-            return 0
-        collection, _ = self._require()
-        return (await self._client.count(collection, count_filter=flt, exact=True)).count
-
-    async def _exists(self) -> bool:
-        return self.collection is not None and await self._client.collection_exists(self.collection)
+    async def count_document(self, org_id: UUID, document_id: UUID) -> int:
+        """The document's vectors of every model (purge verification)."""
+        async with scoped_transaction(self._sessions, org_id=org_id) as session:
+            count = await session.scalar(_COUNT_DOCUMENT, {"org": org_id, "doc": document_id})
+        return int(count or 0)

@@ -34,7 +34,9 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import UserDefinedType
 
 SCHEMA = "nexus"
 
@@ -952,3 +954,62 @@ class VersionEmbedding(Base):
     format_version: Mapped[int] = mapped_column(Integer)
     chunk_count: Mapped[int] = mapped_column(Integer)
     embedded_at: Mapped[datetime] = _created()
+
+
+class PgVector(UserDefinedType[Any]):
+    """pgvector's ``vector`` type (schema ``extensions``), without a fixed dimension.
+
+    Values are read and written as pgvector text (``[0.1,0.2]``) in explicit SQL; the ORM only
+    declares the column so that the schema stays in step with the migrations."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **kw: Any) -> str:
+        return "extensions.vector"
+
+
+# Let schema reflection (Alembic autogenerate, drift tests) recognise the column type.
+ischema_names["vector"] = PgVector
+ischema_names["extensions.vector"] = PgVector
+
+
+class ChunkEmbedding(Base):
+    """One chunk's vector for one embedding model identity (ADR-011, ADR-012)."""
+
+    __tablename__ = "chunk_embeddings"
+    __table_args__ = (
+        CheckConstraint(
+            "length(embedding_key) >= 1 AND length(embedding_key) <= 300",
+            name="chunk_embeddings_embedding_key_check",
+        ),
+        CheckConstraint(
+            "dimensions >= 1 AND dimensions <= 4096", name="chunk_embeddings_dimensions_check"
+        ),
+        CheckConstraint(
+            "extensions.vector_dims(embedding) = dimensions",
+            name="chunk_embeddings_dimensions_match",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "chunk_id"],
+            ["chunks.org_id", "chunks.id"],
+            name="chunk_embeddings_chunk_fkey",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "version_id"],
+            ["document_versions.org_id", "document_versions.id"],
+            name="chunk_embeddings_version_fkey",
+            ondelete="CASCADE",
+        ),
+        Index("chunk_embeddings_search_idx", "org_id", "embedding_key", "version_id"),
+        Index("chunk_embeddings_version_idx", "version_id"),
+        Index("chunk_embeddings_document_idx", "document_id"),
+    )
+
+    org_id: Mapped[UUID]
+    chunk_id: Mapped[UUID] = mapped_column(primary_key=True)
+    embedding_key: Mapped[str] = mapped_column(primary_key=True)
+    document_id: Mapped[UUID]
+    version_id: Mapped[UUID]
+    dimensions: Mapped[int] = mapped_column(Integer)
+    embedding: Mapped[Any] = mapped_column(PgVector())

@@ -2,6 +2,8 @@
 
 Date: 2026-12-10. Branch `phase-12/deployment` (top of the PR stack #5 → #13). Tested code commit: `3981942` (pushed; remote SHA verified). This report and the guide corrections follow in a docs-only commit.
 
+> Historical record of 2026-12-10. Qdrant has since been replaced by pgvector ([ADR-012](adr/012-pgvector-in-postgres.md)); current evidence is in [STATUS.md](STATUS.md).
+
 Every result below was produced by a command actually run in this session, unless it says **NOT RUN**, **NOT VERIFIED** or **BLOCKED**. Mocked or local results are labelled as such and are not counted as live verification.
 
 ## A. Environment

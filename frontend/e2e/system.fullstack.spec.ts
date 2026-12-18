@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 
 /**
- * Runs only with E2E_FULL_STACK=1 against a real API, Postgres, Qdrant and object store
+ * Runs only with E2E_FULL_STACK=1 against a real API, Postgres (with pgvector) and object store
  * (docker compose --profile app). Nothing is mocked here.
  */
 test("reports every real dependency as operational", async ({ page }) => {

@@ -86,7 +86,7 @@ def test_short_values_are_not_used_as_scrub_patterns() -> None:
 
 async def test_request_logs_never_contain_auth_headers_cookies_or_query_secrets() -> None:
     stream = io.StringIO()
-    settings = make_settings(qdrant_api_key="qdrant-dev-only")
+    settings = make_settings()
     app = create_app(settings)
     configure_logging("DEBUG", settings.secret_values(), stream=stream)
     try:

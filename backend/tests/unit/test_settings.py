@@ -21,8 +21,6 @@ PRODUCTION_OK: dict[str, Any] = {
     "debug": False,
     "docs_enabled": False,
     "database_url": f"postgresql+asyncpg://nexus_api:{STRONG}@db.example.com:5432/postgres",
-    "qdrant_url": "https://qdrant.example.com",
-    "qdrant_api_key": STRONG + "q",
     "s3_endpoint_url": "https://storage.example.com",
     "s3_access_key_id": "AKIAEXAMPLEPROD",
     "s3_secret_access_key": STRONG + "s",
@@ -65,11 +63,6 @@ def test_refuses_weak_database_password(password: str) -> None:
     assert_refused("NEXUS_DATABASE_URL", database_url=url)
 
 
-@pytest.mark.parametrize("key", [None, "qdrant-dev-only", "tooshort"])
-def test_refuses_missing_or_default_qdrant_key(key: str | None) -> None:
-    assert_refused("NEXUS_QDRANT_API_KEY", qdrant_api_key=key)
-
-
 def test_refuses_default_storage_credentials() -> None:
     assert_refused("NEXUS_S3_SECRET_ACCESS_KEY", s3_secret_access_key="nexus-dev-secret-key-only")
     assert_refused("NEXUS_S3_ACCESS_KEY_ID", s3_access_key_id="nexus-dev-access-key")
@@ -88,15 +81,14 @@ def test_refuses_permissive_cors(origins: list[str], message: str) -> None:
     assert_refused(message, cors_origins=origins)
 
 
-def test_refuses_plain_http_for_vector_store_and_storage() -> None:
-    assert_refused("NEXUS_QDRANT_URL", qdrant_url="http://qdrant.example.com")
+def test_refuses_plain_http_for_storage() -> None:
     assert_refused("NEXUS_S3_ENDPOINT_URL", s3_endpoint_url="http://storage.example.com")
 
 
 def test_refusal_message_never_contains_secret_values() -> None:
     with pytest.raises(ValidationError) as info:
-        prod(debug=True, qdrant_api_key="qdrant-dev-only")
-    assert "qdrant-dev-only" not in str(info.value)
+        prod(debug=True, s3_secret_access_key="nexus-dev-secret-key-only")
+    assert "nexus-dev-secret-key-only" not in str(info.value)
     assert STRONG not in str(info.value)
 
 
@@ -108,7 +100,6 @@ def test_development_allows_local_defaults() -> None:
 def test_cors_origins_parse_from_comma_separated_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NEXUS_CORS_ORIGINS", "http://a.test, http://b.test,")
     monkeypatch.setenv("NEXUS_DATABASE_URL", "postgresql+asyncpg://u:p@h/d")
-    monkeypatch.setenv("NEXUS_QDRANT_URL", "http://q.test")
     monkeypatch.setenv("NEXUS_S3_BUCKET", "bucket")
     monkeypatch.setenv("NEXUS_S3_ACCESS_KEY_ID", "id")
     monkeypatch.setenv("NEXUS_S3_SECRET_ACCESS_KEY", "secret-value")
@@ -120,7 +111,6 @@ def test_secret_values_include_every_credential() -> None:
     settings = prod()
     secrets = settings.secret_values()
     assert STRONG in secrets  # database password
-    assert STRONG + "q" in secrets
     assert STRONG + "s" in secrets
     assert "AKIAEXAMPLEPROD" in secrets
 

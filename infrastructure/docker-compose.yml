@@ -4,8 +4,10 @@
 name: nexus
 
 services:
+  # PostgreSQL 17 with pgvector: holds relational data, the keyword index and the chunk
+  # vectors (ADR-012), like the Supabase database it stands in for.
   postgres:
-    image: postgres:17.12-alpine
+    image: pgvector/pgvector:0.8.1-pg17@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${NEXUS_PG_SUPERUSER_PASSWORD:-postgres-dev-only}
@@ -18,24 +20,12 @@ services:
     volumes:
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
       - ./postgres/provision-roles.sql:/nexus/provision-roles.sql:ro
-      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/enable-pgvector.sql:/nexus/enable-pgvector.sql:ro
+      # A new volume name: the image moved from Alpine to Debian (different collations), so
+      # a database created by the old image is not reused.
+      - postgres-pgvector-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d nexus_test && psql -h 127.0.0.1 -U postgres -d nexus_test -tAc 'select 1' >/dev/null"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  qdrant:
-    image: qdrant/qdrant:v1.20.3
-    environment:
-      QDRANT__SERVICE__API_KEY: ${NEXUS_QDRANT_API_KEY:-qdrant-dev-only}
-      QDRANT__TELEMETRY_DISABLED: "true"
-    ports:
-      - "${NEXUS_QDRANT_PORT:-6333}:6333"
-    volumes:
-      - qdrant-data:/qdrant/storage
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333'"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -81,8 +71,6 @@ services:
       # on its own database role so it is still subject to row-level security.
       NEXUS_WORKER_DATABASE_URL: postgresql+asyncpg://nexus_jobs:${NEXUS_JOBS_PASSWORD:-jobs-dev-only}@postgres:5432/nexus
       NEXUS_WORKER_INPROCESS: "true"
-      NEXUS_QDRANT_URL: http://qdrant:6333
-      NEXUS_QDRANT_API_KEY: ${NEXUS_QDRANT_API_KEY:-qdrant-dev-only}
       NEXUS_S3_ENDPOINT_URL: http://storage:7070
       NEXUS_S3_BUCKET: ${NEXUS_S3_BUCKET:-nexus-documents}
       NEXUS_S3_ACCESS_KEY_ID: ${NEXUS_S3_ACCESS_KEY_ID:-nexus-dev-access-key}
@@ -94,10 +82,8 @@ services:
       - "${NEXUS_API_PORT:-8000}:8000"
     depends_on:
       migrate: { condition: service_completed_successfully }
-      qdrant: { condition: service_healthy }
       storage: { condition: service_healthy }
 
 volumes:
-  postgres-data:
-  qdrant-data:
+  postgres-pgvector-data:
   storage-data:

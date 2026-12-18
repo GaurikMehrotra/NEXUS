@@ -5,13 +5,12 @@ from __future__ import annotations
 import hashlib
 import io
 import math
-import uuid
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
 from docx import Document as DocxDocument
-from qdrant_client import AsyncQdrantClient
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.ingestion.analyzer import analyze
@@ -88,48 +87,78 @@ async def reset_jobs(engine: AsyncEngine) -> None:
     )
 
 
+@dataclass(frozen=True)
+class StoredVector:
+    """A row of ``nexus.chunk_embeddings``: the chunk id and the ids stored with it."""
+
+    id: str
+    embedding_key: str
+    payload: dict[str, str]
+
+
+VECTOR_FILTERS = {"version_id", "document_id", "org_id", "embedding_key"}
+
+
 class Pipeline:
-    """A worker bound to the real database role, storage and Qdrant."""
+    """A worker bound to the real database roles and storage; vectors live in PostgreSQL."""
 
     def __init__(
-        self, world: World, runtime: WorkerRuntime, embedder: FakeEmbedder | None, collection: str
+        self,
+        world: World,
+        runtime: WorkerRuntime,
+        embedder: FakeEmbedder | None,
+        engine: AsyncEngine,
     ) -> None:
         self.world = world
         self.runtime = runtime
         self.embedder = embedder
-        self.collection = collection
-        self.prefix = collection
-        self.qdrant: AsyncQdrantClient = world.app.state.resources.vector_store.client
+        self.engine = engine
 
     async def drain(self, limit: int = 50) -> int:
         return await self.runtime.worker.drain(limit)
 
-    async def points(self, **match: str) -> list[Any]:
-        from qdrant_client import models
+    async def vectors(self, *, any_model: bool = False, **match: str) -> list[StoredVector]:
+        """Stored vectors matching ``match`` (read as the superuser, bypassing RLS); only this
+        pipeline's model unless ``any_model``."""
+        if not match or not set(match) <= VECTOR_FILTERS:
+            raise ValueError(f"filter by some of {sorted(VECTOR_FILTERS)}")
+        conditions = [f"{name}::text = :{name}" for name in match]
+        if not any_model and "embedding_key" not in match:
+            if self.embedder is None:
+                conditions.append("false")
+            else:
+                conditions.append("embedding_key = :pipeline_key")
+                match = {**match, "pipeline_key": self.embedder.identity.key}
+        rows = await as_superuser(
+            self.engine,
+            "SELECT chunk_id, embedding_key, org_id, document_id, version_id "
+            "FROM nexus.chunk_embeddings WHERE " + " AND ".join(conditions),
+            **match,
+        )
+        return [
+            StoredVector(
+                str(r.chunk_id),
+                r.embedding_key,
+                {
+                    "org_id": str(r.org_id),
+                    "document_id": str(r.document_id),
+                    "version_id": str(r.version_id),
+                },
+            )
+            for r in rows
+        ]
 
-        if not await self.qdrant.collection_exists(self.collection):
-            return []
-        flt = models.Filter(
-            must=[
-                models.FieldCondition(key=k, match=models.MatchValue(value=v))
-                for k, v in match.items()
-            ]
-        )
-        found, _ = await self.qdrant.scroll(
-            self.collection, scroll_filter=flt, limit=1000, with_payload=True
-        )
-        return found
+    async def points(self, **match: str) -> list[StoredVector]:
+        """This pipeline's model's vectors (any model for a keyword-only pipeline)."""
+        return await self.vectors(any_model=self.embedder is None, **match)
 
 
 async def make_pipeline(
     world: World, engine: AsyncEngine, *, embedder: FakeEmbedder | None, **settings: Any
 ) -> AsyncIterator[Pipeline]:
     await reset_jobs(engine)
-    prefix = f"nexus_test_{uuid.uuid4().hex[:8]}"
-    collection = f"{prefix}_{embedder.identity.collection_suffix}" if embedder else prefix
     config = make_settings(
         worker_database_url=TEST_WORKER_DB,
-        qdrant_collection=prefix,
         job_retry_base_seconds=0,
         job_retry_max_seconds=0,
         worker_lease_seconds=30,
@@ -139,18 +168,13 @@ async def make_pipeline(
     runtime = build_worker(
         config,
         storage=resources.storage,
-        vector_store=resources.vector_store,
         embedder=embedder,
         use_configured_embedder=False,
     )
-    pipeline = Pipeline(world, runtime, embedder, collection)
-    pipeline.prefix = prefix
+    pipeline = Pipeline(world, runtime, embedder, engine)
     try:
         yield pipeline
     finally:
-        for c in (await pipeline.qdrant.get_collections()).collections:
-            if c.name == prefix or c.name.startswith(f"{prefix}_"):
-                await pipeline.qdrant.delete_collection(c.name)
         await runtime.close()
 
 

@@ -32,7 +32,7 @@ cd frontend && pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open <http://localhost:3000>. You are sent to **Sign in**: with the default development configuration, any email address works and there is no password (the API signs a short-lived token; this mode does not exist in production). Create an organization, then invite a second address from *Invitations* and open the link it shows (in a private window) to see the invitation flow. The status page shows the live readiness of the API, PostgreSQL, Qdrant and object storage; stop one (`docker compose -f infrastructure/docker-compose.yml stop qdrant`) to see the degraded state. API docs are at <http://localhost:8000/api/v1/docs> (development only).
+Open <http://localhost:3000>. You are sent to **Sign in**: with the default development configuration, any email address works and there is no password (the API signs a short-lived token; this mode does not exist in production). Create an organization, then invite a second address from *Invitations* and open the link it shows (in a private window) to see the invitation flow. The status page shows the live readiness of the API, PostgreSQL, the pgvector index and object storage; stop one (`docker compose -f infrastructure/docker-compose.yml stop storage`) to see the degraded state. API docs are at <http://localhost:8000/api/v1/docs> (development only).
 
 To run the API in a container instead of on the host, replace the last three backend commands with `docker compose -f infrastructure/docker-compose.yml --profile app up -d --build --wait`.
 
@@ -40,8 +40,7 @@ To run the API in a container instead of on the host, replace the last three bac
 |---|---|---|
 | API | 8000 | — |
 | Frontend | 3000 | — |
-| PostgreSQL 17 | 5432 | roles and passwords in `.env.example` (`*-dev-only`) |
-| Qdrant | 6333 | API key `qdrant-dev-only` |
+| PostgreSQL 17 with pgvector 0.8.1 | 5432 | roles and passwords in `.env.example` (`*-dev-only`) |
 | S3-compatible store (versitygw) | 7070 | `nexus-dev-access-key` |
 
 The development credentials are public by design. The API refuses to start with `NEXUS_ENV=production` while any of them, debug mode, development auth or wildcard CORS is configured.
@@ -78,7 +77,7 @@ The Docker image does this at build time. Options:
 - `NEXUS_EMBEDDING_PROVIDER=none`: keyword-only (documents end as `partially_processed`).
 - `gemini`: `gemini-embedding-001` at 768 dims. It requires `NEXUS_GEMINI_EMBEDDING_API_KEY` and `NEXUS_GEMINI_EMBEDDING_PAID_TIER=true`; never use the unpaid tier for real documents.
 
-Each model has its own Qdrant collection. Switching models is a staged re-embed (`docs/runbooks.md`); searches fall back to keyword and say so until it completes. No reranker is installed.
+Vectors are stored in PostgreSQL with pgvector (`nexus.chunk_embeddings`, [ADR-012](docs/adr/012-pgvector-in-postgres.md)), each row tagged with its model identity; one model never reads another's vectors. Switching models is a staged re-embed (`docs/runbooks.md`); searches fall back to keyword and say so until it completes. No reranker is installed.
 
 Measurements: `cd backend && uv run pytest tests/bench -m bench -s -o addopts=""` and `uv run python -m tests.bench.measure_bge --cache-dir models`.
 

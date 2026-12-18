@@ -7,7 +7,7 @@ export const DEPENDENCIES: Record<string, { name: string; description: string }>
   },
   vector_store: {
     name: "Vector index",
-    description: "Qdrant: dense embeddings for semantic retrieval.",
+    description: "pgvector in PostgreSQL: chunk embeddings for semantic retrieval.",
   },
   object_storage: {
     name: "Object storage",

@@ -6,6 +6,9 @@ services:
     name: nexus-api
     runtime: docker
     plan: free
+    # Same region as the Supabase database (Southeast Asia, Singapore): every search
+    # makes several database round trips.
+    region: singapore
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /api/v1/health/live
@@ -16,9 +19,13 @@ services:
       - { key: NEXUS_DOCS_ENABLED, value: "false" }
       - { key: NEXUS_AUTH_MODE, value: jwks }
       - { key: NEXUS_AUTH_AUDIENCE, value: authenticated }
-      # Keyword-only on the free plan: the API with BGE Small loaded measured ~420-455 MB RSS
-      # (docs/free-tier-constraints.md), too close to the 512 MB limit to claim it fits.
-      - { key: NEXUS_EMBEDDING_PROVIDER, value: none }
+      # Local BGE Small, baked into the image (ADR-011). Emulated at 512 MB / 0.1 CPU it peaked
+      # at 359 MiB (docs/free-tier-constraints.md); not yet measured on Render itself. One
+      # inference thread: with the default (one per host core) the CPU quota throttles it and
+      # dense search took ~2.2 s instead of ~0.3 s. If it does not fit, set this to "none":
+      # search then runs keyword-only and says so.
+      - { key: NEXUS_EMBEDDING_PROVIDER, value: local }
+      - { key: NEXUS_EMBEDDING_THREADS, value: "1" }
       - { key: NEXUS_GENERATOR_PROVIDER, value: none }
       - { key: NEXUS_WORKER_INPROCESS, value: "true" }
       - { key: NEXUS_S3_ADDRESSING_STYLE, value: path }
@@ -26,8 +33,6 @@ services:
       - { key: NEXUS_AUTH_JWKS_URL, sync: false }
       - { key: NEXUS_DATABASE_URL, sync: false }
       - { key: NEXUS_WORKER_DATABASE_URL, sync: false }
-      - { key: NEXUS_QDRANT_URL, sync: false }
-      - { key: NEXUS_QDRANT_API_KEY, sync: false }
       - { key: NEXUS_S3_ENDPOINT_URL, sync: false }
       - { key: NEXUS_S3_REGION, sync: false }
       - { key: NEXUS_S3_BUCKET, sync: false }

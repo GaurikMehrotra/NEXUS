@@ -26,16 +26,15 @@ from app.documents import router as documents
 from app.documents.limits import UploadSizeLimit
 from app.evaluation import router as evaluation
 from app.health import router as health
-from app.health.checks import Check, database_check, expected_schema_heads
+from app.health.checks import Check, database_check, expected_schema_heads, vector_index_check
 from app.identity import router as identity
 from app.ingestion import router as ingestion
 from app.ingestion.embedding import Embedder, build_embedder
-from app.ingestion.vectors import ChunkVectors, VectorIdentityError
+from app.ingestion.vectors import ChunkVectors
 from app.insights import router as insights
 from app.jobs.runtime import build_worker
 from app.orgs import router as orgs
 from app.providers.storage import ObjectStorage, S3Storage
-from app.providers.vector_store import QdrantVectorStore, VectorStore
 from app.retrieval import router as retrieval
 from app.retrieval.rerank import Reranker
 
@@ -48,7 +47,6 @@ class Resources:
     settings: Settings
     engine: AsyncEngine
     sessions: SessionFactory
-    vector_store: VectorStore
     storage: ObjectStorage
     checks: dict[str, Check]
     auth: AuthVerifier
@@ -61,7 +59,6 @@ class Resources:
 
 def build_resources(settings: Settings) -> Resources:
     engine = create_engine(settings)
-    vector_store = QdrantVectorStore(settings)
     storage = S3Storage(settings)
     sessions = create_session_factory(engine)
     embedder = build_embedder(settings)
@@ -69,43 +66,24 @@ def build_resources(settings: Settings) -> Resources:
         settings=settings,
         engine=engine,
         sessions=sessions,
-        vector_store=vector_store,
         storage=storage,
         checks={
             "database": database_check(engine, expected_schema_heads()),
-            "vector_store": vector_store.check,
+            "vector_store": vector_index_check(engine),
             "object_storage": storage.check,
         },
         auth=build_verifier(settings),
         provisioner=Provisioner(sessions),
         embedder=embedder,
-        chunk_vectors=ChunkVectors(
-            vector_store.client, settings.qdrant_collection, embedder.identity if embedder else None
-        ),
+        chunk_vectors=ChunkVectors(sessions, embedder.identity if embedder else None),
         generator=build_generator(settings),
     )
 
 
 async def close_resources(resources: Resources) -> None:
     await resources.auth.close()
-    await resources.vector_store.close()
     await resources.storage.close()
     await resources.engine.dispose()
-
-
-async def _check_vector_identity(resources: Resources) -> None:
-    """Refuse to start if the model's Qdrant collection belongs to another model (ADR-011).
-    An unreachable Qdrant is not fatal here: health reports it and writes re-check later."""
-    vectors = resources.chunk_vectors
-    if vectors is None or vectors.identity is None:
-        return
-    try:
-        await vectors.validate()
-    except VectorIdentityError:
-        await close_resources(resources)
-        raise
-    except Exception as error:  # noqa: BLE001 - dependency down at startup
-        _log.warning("vector_identity_unchecked", error=type(error).__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -116,7 +94,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         resources = build_resources(settings)
         app.state.resources = resources
-        await _check_vector_identity(resources)
         _log.info(
             "startup",
             environment=settings.env.value,

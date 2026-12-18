@@ -22,4 +22,6 @@ for db in nexus nexus_test; do
     -c "GRANT CONNECT, TEMPORARY ON DATABASE $db TO nexus_migrator, nexus_app, nexus_worker;"
   # NEXUS does not use the public schema; nobody but its owner may create objects in it.
   psql -v ON_ERROR_STOP=1 -U postgres -d "$db" -c "REVOKE ALL ON SCHEMA public FROM PUBLIC;"
+  # Chunk vectors live in PostgreSQL (pgvector, ADR-012), as on Supabase.
+  psql -v ON_ERROR_STOP=1 -U postgres -d "$db" -f /nexus/enable-pgvector.sql
 done

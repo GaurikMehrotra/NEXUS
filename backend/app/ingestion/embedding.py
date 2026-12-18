@@ -12,8 +12,8 @@ differently (BGE prefixes retrieval queries with an instruction; Gemini uses tas
 Every vector is checked for count, dimension and finite values before it is used.
 
 Vectors from different models are never comparable, even with equal dimensions: every
-provider has an ``EmbeddingIdentity`` that names its Qdrant collection and is stored with
-each embedded version (ADR-011).
+provider has an ``EmbeddingIdentity`` whose key is stored with every vector and with each
+embedded version (ADR-011, ADR-012).
 """
 
 from __future__ import annotations
@@ -67,15 +67,6 @@ class EmbeddingIdentity:
         return (
             f"{self.provider}:{self.model}@{self.revision}:{self.dimensions}:v{self.format_version}"
         )
-
-    @property
-    def collection_suffix(self) -> str:
-        names = {"BAAI/bge-small-en-v1.5": "bge_small", "gemini-embedding-001": "gemini"}
-        base = names.get(self.model) or "".join(
-            c if c.isalnum() else "_" for c in self.model.lower()
-        )
-        suffix = f"{base}_{self.dimensions}"
-        return suffix if self.format_version == 1 else f"{suffix}_v{self.format_version}"
 
     def as_metadata(self) -> dict[str, Any]:
         return {

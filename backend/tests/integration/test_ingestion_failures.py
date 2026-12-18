@@ -114,7 +114,7 @@ async def test_exhausted_retries_kill_the_job_and_fail_the_version(
     assert await current_version(superuser_engine, doc["id"]) is None
 
 
-async def test_qdrant_failure_during_indexing_is_retried_without_duplicates(
+async def test_vector_write_failure_during_indexing_is_retried_without_duplicates(
     world: World, pipeline: Pipeline, superuser_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     original = ChunkVectors.replace_version
@@ -123,7 +123,7 @@ async def test_qdrant_failure_during_indexing_is_retried_without_duplicates(
     async def flaky(self: ChunkVectors, **kwargs: Any) -> None:
         calls["n"] += 1
         if calls["n"] == 1:
-            raise ConnectionError("qdrant unavailable")
+            raise ConnectionError("vector write failed")
         await original(self, **kwargs)
 
     monkeypatch.setattr(ChunkVectors, "replace_version", flaky)
@@ -145,7 +145,7 @@ async def test_qdrant_failure_during_indexing_is_retried_without_duplicates(
 async def test_verification_failure_blocks_activation(
     world: World, pipeline: Pipeline, superuser_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def wrong_count(self: ChunkVectors, version_id: uuid.UUID) -> int:
+    async def wrong_count(self: ChunkVectors, org_id: uuid.UUID, version_id: uuid.UUID) -> int:
         return 0
 
     monkeypatch.setattr(ChunkVectors, "count_version", wrong_count)

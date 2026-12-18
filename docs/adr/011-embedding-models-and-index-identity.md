@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (owner decision on the embedding comparison; implemented in the embedding PR)
 - Builds on: [ADR-008](008-chunk-text-and-provenance-in-postgres.md) (Qdrant holds no text), [ADR-010](010-provider-adapters.md) (provider adapters)
+- Amended by: [ADR-012](012-pgvector-in-postgres.md). Point 4 (one Qdrant collection per identity) is replaced by one PostgreSQL table whose rows each carry the identity key; everything else here stands.
 
 ## Context
 

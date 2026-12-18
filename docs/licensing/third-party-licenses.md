@@ -12,7 +12,7 @@ The tables below list significant dependencies **planned** for NEXUS. Library li
 | Weak copyleft | MPL-2.0, LGPL (dynamic linking only), EPL | Case by case; must be recorded here with reasoning |
 | Strong / network copyleft | GPL, **AGPL**, SSPL, BUSL, Elastic License, Commons Clause | **No** in the runtime dependency tree. Allowed only as separately-run development tools that are never linked, bundled or distributed with NEXUS |
 | Model weights | various (MIT, Apache-2.0, CC-BY, custom/non-commercial) | Each model reviewed before download (publisher, license, size, runtime, purpose); non-commercial licenses not allowed as defaults |
-| Hosted APIs | Gemini, Cohere, Langfuse Cloud, Supabase, Qdrant Cloud | Governed by terms of service, not code licenses; restrictions listed in §5 |
+| Hosted APIs | Gemini, Cohere, Langfuse Cloud, Supabase | Governed by terms of service, not code licenses; restrictions listed in §5 |
 
 CI enforcement: `scripts/check_licenses.py` runs on every pull request over the Python runtime dependencies (`pip-licenses`) and the complete npm tree including dev dependencies (`pnpm licenses list`). It allows permissive licenses, MPL-2.0 (unmodified dependencies), OFL-1.1 (fonts) and CC-BY-4.0 (data), and fails on any GPL-family (including LGPL), source-available, non-commercial or undeclared license. Exceptions require a reviewed entry in the script's `EXCEPTIONS` table and a row in this document; there are none.
 
@@ -37,7 +37,6 @@ CI enforcement: `scripts/check_licenses.py` runs on every pull request over the 
 | defusedxml | 0.7.1 | PSF-2.0 | safe XML parsing | |
 | nh3 | 0.3.8 | MIT | HTML sanitization | |
 | filetype | 1.2.0 | MIT | magic-byte detection | |
-| qdrant-client | 1.20.0 | Apache-2.0 | vector DB client | |
 | fastembed | 0.9.1 | Apache-2.0 | local embeddings | model weights licensed separately (§4) |
 | onnxruntime | 1.32.0 | MIT | model inference | |
 | tokenizers | 0.23.3 | Apache-2.0 | tokenization (via fastembed; truncation count) | |
@@ -103,8 +102,8 @@ Per the owner's requirement, no model is downloaded until this table has its row
 
 | Service | Code license (if self-hosted) | Use in NEXUS | Restriction to note |
 |---|---|---|---|
-| PostgreSQL | PostgreSQL License (permissive); local image `postgres:17.12-alpine` (Alpine packages under their own licenses, not redistributed by NEXUS) | database | — |
-| Qdrant (server) | Apache-2.0: image `qdrant/qdrant:v1.20.3` carries no license label; `LICENSE` at the upstream tag `v1.20.3` is Apache-2.0 (checked 2026-12-09) | vector index | Qdrant Cloud free tier governed by Qdrant's terms |
+| PostgreSQL | PostgreSQL License (permissive); local image `pgvector/pgvector:0.8.1-pg17` pinned by digest (PostgreSQL 17.8 on Debian 12; Debian packages under their own licenses, not redistributed by NEXUS) | database | — |
+| pgvector (PostgreSQL extension) | PostgreSQL License: `LICENSE` in the image (`/usr/share/doc/pgvector`) and at upstream tag `v0.8.1` (checked 2026-12-17); the image carries no license label | vector index in PostgreSQL ([ADR-012](../adr/012-pgvector-in-postgres.md)) | On Supabase it is a platform extension enabled by the project owner |
 | Local S3-compatible server (dev only): **Versity Gateway** | Apache-2.0: image `versity/versitygw:v1.12.0` label `org.opencontainers.image.licenses=Apache-2.0`, and `LICENSE` at upstream tag `v1.12.0` (checked 2026-12-09) | local object storage in Docker Compose | Chosen over MinIO (AGPL-3.0). Run unmodified as a separate container; not bundled |
 | Supabase (Auth, Postgres, Storage) | platform components under various OSS licenses | hosted | Free tier limits and pausing; see free-tier constraints |
 | Gemini API | n/a | optional generation | Free-tier prompts/outputs may be used by Google to improve products; availability varies by region; check current terms |
