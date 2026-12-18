@@ -155,3 +155,35 @@ def test_hs256_secret_is_redacted_from_logs() -> None:
     secret = "hs256-secret-value-that-is-long-enough-1"
     settings = make_settings(auth_mode="hs256", auth_issuer="https://i", auth_hs256_secret=secret)
     assert secret in settings.secret_values()
+
+
+SUPABASE_POOLER_URL = (
+    "postgresql+asyncpg://nexus_api.abcdefghijklmnop:pw"
+    "@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+)
+
+
+def test_supabase_pooler_disables_prepared_statements() -> None:
+    assert make_settings(database_url=SUPABASE_POOLER_URL).db_disable_prepared_statements
+
+
+def test_explicit_prepared_statement_setting_wins_over_pooler_detection() -> None:
+    settings = make_settings(database_url=SUPABASE_POOLER_URL, db_disable_prepared_statements=False)
+    assert not settings.db_disable_prepared_statements
+
+
+def test_other_hosts_keep_prepared_statements() -> None:
+    assert not make_settings().db_disable_prepared_statements
+
+
+def test_s3_values_pasted_with_whitespace_are_cleaned() -> None:
+    settings = make_settings(
+        s3_access_key_id=" abc123\n",
+        s3_secret_access_key="secret-value-xyz\r\n",
+        s3_bucket=" my-bucket ",
+        s3_region="ap-southeast-1\n",
+    )
+    assert settings.s3_access_key_id.get_secret_value() == "abc123"
+    assert settings.s3_secret_access_key.get_secret_value() == "secret-value-xyz"
+    assert settings.s3_bucket == "my-bucket"
+    assert settings.s3_region == "ap-southeast-1"
