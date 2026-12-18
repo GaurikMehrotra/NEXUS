@@ -187,3 +187,14 @@ def test_s3_values_pasted_with_whitespace_are_cleaned() -> None:
     assert settings.s3_secret_access_key.get_secret_value() == "secret-value-xyz"
     assert settings.s3_bucket == "my-bucket"
     assert settings.s3_region == "ap-southeast-1"
+
+
+def test_database_urls_pasted_with_whitespace_are_trimmed() -> None:
+    settings = make_settings(
+        database_url=SUPABASE_POOLER_URL + "\r\n",
+        worker_database_url=" " + SUPABASE_POOLER_URL + " ",
+    )
+    assert settings.database_url.get_secret_value() == SUPABASE_POOLER_URL
+    assert settings.worker_database_url is not None
+    assert settings.worker_database_url.get_secret_value() == SUPABASE_POOLER_URL
+    assert settings.db_disable_prepared_statements

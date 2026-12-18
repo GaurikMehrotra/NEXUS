@@ -33,7 +33,7 @@ def _database_url() -> str:
     url = config.attributes.get("database_url") or os.environ.get("NEXUS_MIGRATION_DATABASE_URL")
     if not url:
         raise SystemExit("NEXUS_MIGRATION_DATABASE_URL is not set")
-    return str(url)
+    return str(url).strip()
 
 
 def _include_name(name: str | None, type_: str, parent_names: object) -> bool:

@@ -181,6 +181,15 @@ class Settings(BaseSettings):
     answer_min_bm25_score: float = Field(default=0.1, ge=0.0)
     answer_max_dropped_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
 
+    @field_validator("database_url", "worker_database_url", mode="before")
+    @classmethod
+    def _strip_url(cls, value: object) -> object:
+        # A space or line break pasted after ".../postgres" becomes part of the database
+        # name, and PostgreSQL answers "database does not exist" (SQLSTATE 3D000).
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
     @field_validator(
         "s3_access_key_id", "s3_secret_access_key", "s3_bucket", "s3_region", mode="before"
     )
