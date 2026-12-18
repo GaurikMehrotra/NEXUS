@@ -21,14 +21,27 @@ SELECT format('CREATE ROLE %I LOGIN', r)
 FROM unnest(ARRAY['nexus_migrator', 'nexus_api', 'nexus_jobs']) AS r
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) \gexec
 
-ALTER ROLE nexus_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-ALTER ROLE nexus_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-ALTER ROLE nexus_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS
-  PASSWORD :'migrator_password';
-ALTER ROLE nexus_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS
-  PASSWORD :'api_password';
-ALTER ROLE nexus_jobs LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS
-  PASSWORD :'jobs_password';
+-- SUPERUSER and BYPASSRLS are not set here: PostgreSQL 16+ lets only a superuser
+-- name those attributes in ALTER ROLE, even to turn them off, and Supabase's
+-- "postgres" role is not a superuser. New roles never have them; the check
+-- below refuses to continue if a pre-existing role does.
+ALTER ROLE nexus_app NOLOGIN NOCREATEDB NOCREATEROLE;
+ALTER ROLE nexus_worker NOLOGIN NOCREATEDB NOCREATEROLE;
+ALTER ROLE nexus_migrator LOGIN NOCREATEDB NOCREATEROLE PASSWORD :'migrator_password';
+ALTER ROLE nexus_api LOGIN NOCREATEDB NOCREATEROLE PASSWORD :'api_password';
+ALTER ROLE nexus_jobs LOGIN NOCREATEDB NOCREATEROLE PASSWORD :'jobs_password';
+
+DO $$
+DECLARE unsafe text;
+BEGIN
+  SELECT string_agg(rolname, ', ') INTO unsafe FROM pg_roles
+  WHERE rolname IN ('nexus_migrator', 'nexus_app', 'nexus_worker', 'nexus_api', 'nexus_jobs')
+    AND (rolsuper OR rolbypassrls);
+  IF unsafe IS NOT NULL THEN
+    RAISE EXCEPTION 'These NEXUS roles are superusers or bypass row-level security: %. '
+      'Remove those attributes as a superuser, then run this script again.', unsafe;
+  END IF;
+END $$;
 
 GRANT nexus_app TO nexus_api;
 GRANT nexus_worker TO nexus_jobs;
