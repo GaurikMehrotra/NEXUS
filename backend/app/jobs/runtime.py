@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core.logging import configure_logging, get_logger
 from app.core.settings import Settings, get_settings
-from app.db.engine import SessionFactory, create_session_factory
+from app.db.engine import SessionFactory, connect_args, create_session_factory
 from app.ingestion.embedding import Embedder, build_embedder
 from app.ingestion.pipeline import IngestDeps, ingest_version
 from app.ingestion.purge import purge_document
@@ -59,7 +59,8 @@ def build_worker(
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
         pool_pre_ping=True,
-        connect_args={"server_settings": {"application_name": "nexus-worker"}},
+        pool_recycle=1800,
+        connect_args=connect_args(settings, "nexus-worker"),
     )
     sessions = create_session_factory(engine)
     closers = []

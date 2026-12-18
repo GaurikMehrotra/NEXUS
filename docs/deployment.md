@@ -44,6 +44,7 @@ Vectors cost about 2.2 KB per chunk (384-dimension BGE vectors with their indexe
 | `NEXUS_AUTH_ISSUER`, `NEXUS_AUTH_JWKS_URL` | from step 1.5 |
 | `NEXUS_DATABASE_URL` | `postgresql+asyncpg://nexus_api:<B>@<pooler or direct host>:5432/postgres` |
 | `NEXUS_WORKER_DATABASE_URL` | same with `nexus_jobs:<C>` |
+| `NEXUS_DB_DISABLE_PREPARED_STATEMENTS` | `true` (set by `render.yaml`; required behind Supabase's pooler, otherwise readiness fails with `prepared statement "__asyncpg_stmt_1__" already exists`) |
 | `NEXUS_S3_ENDPOINT_URL`, `NEXUS_S3_REGION`, `NEXUS_S3_BUCKET`, `NEXUS_S3_ACCESS_KEY_ID`, `NEXUS_S3_SECRET_ACCESS_KEY` | step 1.6 |
 | `NEXUS_FRONTEND_URL`, `NEXUS_CORS_ORIGINS` | your Vercel URL, `https://…` (no wildcards, no trailing slash) |
 | `NEXUS_DRAIN_TOKEN` | the random token |
