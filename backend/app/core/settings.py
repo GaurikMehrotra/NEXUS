@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     database_url: SecretStr
     db_pool_size: int = Field(default=5, ge=1, le=50)
     db_max_overflow: int = Field(default=5, ge=0, le=50)
-    # Required behind transaction-mode poolers (e.g. Supabase's pooler on port 6543).
+    # Required behind connection poolers, including Supabase's Supavisor (ports 5432 and 6543).
     db_disable_prepared_statements: bool = False
 
     s3_endpoint_url: AnyHttpUrl | None = None
