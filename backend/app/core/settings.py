@@ -86,7 +86,8 @@ class Settings(BaseSettings):
     database_url: SecretStr
     db_pool_size: int = Field(default=5, ge=1, le=50)
     db_max_overflow: int = Field(default=5, ge=0, le=50)
-    # Required behind connection poolers, including Supabase's Supavisor (ports 5432 and 6543).
+    # Required behind connection poolers, including Supabase's Supavisor (ports 5432 and
+    # 6543). When not set explicitly, it is turned on for Supabase pooler hosts.
     db_disable_prepared_statements: bool = False
 
     s3_endpoint_url: AnyHttpUrl | None = None
@@ -179,6 +180,30 @@ class Settings(BaseSettings):
     answer_min_supporting_passages: int = Field(default=1, ge=1, le=10)
     answer_min_bm25_score: float = Field(default=0.1, ge=0.0)
     answer_max_dropped_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
+
+    @field_validator(
+        "s3_access_key_id", "s3_secret_access_key", "s3_bucket", "s3_region", mode="before"
+    )
+    @classmethod
+    def _strip_whitespace(cls, value: object) -> object:
+        # Keys, bucket names and regions never contain whitespace; a value pasted into a
+        # dashboard with a stray space or line break would otherwise break every request.
+        if isinstance(value, str):
+            return "".join(value.split())
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _pooler_disables_prepared_statements(cls, data: object) -> object:
+        if isinstance(data, dict) and "db_disable_prepared_statements" not in data:
+            url = data.get("database_url")
+            if isinstance(url, SecretStr):
+                url = url.get_secret_value()
+            if isinstance(url, str):
+                host = urlsplit(url.strip()).hostname or ""
+                if host.endswith(".pooler.supabase.com"):
+                    return {**data, "db_disable_prepared_statements": True}
+        return data
 
     @field_validator("cors_origins", mode="before")
     @classmethod

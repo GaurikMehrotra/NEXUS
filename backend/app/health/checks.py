@@ -90,6 +90,15 @@ def vector_index_check(engine: AsyncEngine) -> Check:
     return check
 
 
+def _sqlstate(exc: BaseException) -> str | None:
+    """The PostgreSQL error code, if any: a five-character code, never message text."""
+    for item in _chain(exc):
+        code = getattr(item, "sqlstate", None) or getattr(item, "pgcode", None)
+        if isinstance(code, str) and len(code) == 5 and code.isalnum():
+            return code
+    return None
+
+
 def _chain(exc: BaseException) -> list[BaseException]:
     """The exception and its causes, outermost first (clients often wrap socket errors)."""
     seen: list[BaseException] = []
@@ -147,6 +156,8 @@ async def _run(name: str, check: Check, limit_seconds: float) -> DependencyStatu
             dependency=name,
             category=category,
             exc_type=type(exc).__name__,
+            cause_type=type(_chain(exc)[-1]).__name__,
+            sqlstate=_sqlstate(exc),
             latency_ms=latency,
         )
         return DependencyStatus(status="down", latency_ms=latency, error=category)
