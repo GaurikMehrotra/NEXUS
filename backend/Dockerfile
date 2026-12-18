@@ -3,23 +3,25 @@
 #
 # Behind a TLS-intercepting proxy, pass its CA bundle as a BuildKit secret; it is
 # used only during dependency installation and never stored in an image layer:
-#   docker build --secret id=ca_bundle,src=/path/to/ca.crt -t nexus-api .
+#   docker build --secret id=ca_bundle,src=/path/to/ca.crt -f backend/Dockerfile -t nexus-api .
 #
-# The repository root is passed as the named build context "repo" so the image can
-# carry the NEXUS LICENSE and NOTICE (docker compose does this for you):
-#   docker build --build-context repo=. -t nexus-api backend
+# The build context is the repository root, so the image can carry the NEXUS LICENSE
+# and NOTICE; /.dockerignore admits only the files listed there. Run from the root:
+#   docker build -f backend/Dockerfile -t nexus-api .
+# (Render, docker compose and CI all build this way: no named build contexts, which
+# Render does not support.)
 FROM python:3.12-slim AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
+COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
 RUN --mount=type=secret,id=ca_bundle,required=false \
     if [ -f /run/secrets/ca_bundle ]; then export SSL_CERT_FILE=/run/secrets/ca_bundle \
       PIP_CERT=/run/secrets/ca_bundle; fi && \
     pip install --no-cache-dir "uv==0.11.*" && \
     uv sync --frozen --no-dev --no-install-project
-COPY app ./app
-COPY alembic ./alembic
-COPY alembic.ini ./
+COPY backend/app ./app
+COPY backend/alembic ./alembic
+COPY backend/alembic.ini ./
 RUN --mount=type=secret,id=ca_bundle,required=false \
     if [ -f /run/secrets/ca_bundle ]; then export SSL_CERT_FILE=/run/secrets/ca_bundle; fi && \
     uv sync --frozen --no-dev --no-editable
@@ -38,9 +40,9 @@ RUN --mount=type=secret,id=ca_bundle,required=false \
       rm -rf /app/models/*/.cache; \
     fi
 # License texts of everything shipped in the image (docs/licensing, section 6).
-COPY docker/collect_licenses.py /tmp/collect_licenses.py
+COPY backend/docker/collect_licenses.py /tmp/collect_licenses.py
 RUN /app/.venv/bin/python /tmp/collect_licenses.py /licenses/python
-COPY --from=repo LICENSE NOTICE /licenses/nexus/
+COPY LICENSE NOTICE /licenses/nexus/
 
 FROM python:3.12-slim
 RUN groupadd --system nexus && useradd --system --gid nexus --no-create-home nexus

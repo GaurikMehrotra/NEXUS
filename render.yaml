@@ -10,7 +10,7 @@ services:
     # makes several database round trips.
     region: singapore
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerContext: .
     healthCheckPath: /api/v1/health/live
     autoDeploy: false
     envVars:
