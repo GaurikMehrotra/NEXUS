@@ -11,6 +11,7 @@ Target: $0/month. Everything below is written but **has not been executed**: it 
 ## 1. Supabase (database, auth, file storage)
 
 1. Create a project (note the project ref and the database password).
+   **Shortcut (Windows PowerShell):** `.\scripts\setup-supabase.ps1` runs steps 2–4 in one go. It asks for the Session pooler URI (Connect → Session pooler) and the database password (typed hidden), generates the three role passwords, and prints the values Render needs (step 3). Use the Session pooler on port 5432: the direct connection is IPv6-only, and Render cannot reach it.
 2. Database roles (once). From the project's **Connect → Direct connection** string, as the `postgres` user:
    ```bash
    psql "<direct connection string>" -v migrator_password='<A>' -v api_password='<B>' -v jobs_password='<C>' \

@@ -6,6 +6,9 @@ services:
     name: nexus-api
     runtime: docker
     plan: free
+    # Same region as the Supabase database (Southeast Asia, Singapore): every search
+    # makes several database round trips.
+    region: singapore
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /api/v1/health/live

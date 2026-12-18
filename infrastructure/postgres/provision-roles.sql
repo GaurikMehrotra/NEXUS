@@ -32,3 +32,9 @@ ALTER ROLE nexus_jobs LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS
 
 GRANT nexus_app TO nexus_api;
 GRANT nexus_worker TO nexus_jobs;
+
+-- Database privileges. Locally the init script creates a database owned by
+-- nexus_migrator; on Supabase the database ("postgres") belongs to "postgres",
+-- so the migrator needs CREATE to create the nexus and nexus_meta schemas.
+SELECT format('GRANT CONNECT, TEMPORARY, CREATE ON DATABASE %I TO nexus_migrator', current_database()) \gexec
+SELECT format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO nexus_app, nexus_worker', current_database()) \gexec
