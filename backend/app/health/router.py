@@ -17,13 +17,19 @@ class Liveness(BaseModel):
 
 
 class Features(BaseModel):
-    """Product capabilities. ``False`` means not implemented yet, never 'hidden'."""
+    """What this deployment can do right now: implemented *and* configured."""
 
     authentication: bool
     documents: bool
     retrieval: bool
+    """Keyword (BM25) retrieval: always on."""
+    dense_retrieval: bool
+    """An embedding model is configured. Searches still fall back to keyword retrieval while
+    its index is incomplete or the model is unavailable, and each response says so."""
     generation: bool
+    """A generation model is configured (otherwise answers are evidence-only)."""
     reranking: bool
+    """No reranker is approved or configured."""
 
 
 class Meta(BaseModel):
@@ -57,7 +63,8 @@ async def ready(request: Request, response: Response) -> ReadinessReport:
 
 @router.get("/meta", response_model=Meta)
 async def meta(request: Request) -> Meta:
-    settings = request.app.state.resources.settings
+    resources = request.app.state.resources
+    settings = resources.settings
     return Meta(
         name="nexus",
         version=settings.app_version,
@@ -65,9 +72,10 @@ async def meta(request: Request) -> Meta:
         environment=settings.env.value,
         features=Features(
             authentication=True,
-            documents=False,
-            retrieval=False,
-            generation=False,
-            reranking=False,
+            documents=True,
+            retrieval=True,
+            dense_retrieval=resources.embedder is not None and resources.chunk_vectors is not None,
+            generation=resources.generator is not None,
+            reranking=resources.reranker is not None,
         ),
     )

@@ -164,7 +164,7 @@ class JobQueue:
         None if the lease was lost."""
         dead = (not retryable) or job.attempts >= job.max_attempts
         delay = backoff_seconds(job.attempts, base=self._retry_base, cap=self._retry_max)
-        error = f"{code}: {message}"[:500]
+        error = (f"{code}: {message}" if message else code)[:500]
         async with self._sessions() as session, session.begin():
             result = await session.execute(
                 text("""

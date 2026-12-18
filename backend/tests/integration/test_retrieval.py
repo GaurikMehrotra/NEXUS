@@ -401,7 +401,10 @@ async def test_fusion_revalidation_and_reranker_input_use_test_doubles(
         resources = world.app.state.resources
         spy = SpyReranker()
         # Stale vectors: the retriever "finds" the restricted chunk anyway; revalidation must drop it.
-        vectors = ChunkVectors(resources.vector_store.client, pipeline.collection)
+        assert pipeline.embedder is not None
+        vectors = ChunkVectors(
+            resources.vector_store.client, pipeline.prefix, pipeline.embedder.identity
+        )
         real_search = vectors.search
 
         async def leaky(

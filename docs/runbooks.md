@@ -12,9 +12,19 @@
 | Browser shows CORS errors | `NEXUS_CORS_ORIGINS` does not exactly match the Vercel origin | fix, redeploy API |
 | 429 responses | rate limit or daily budget | `Retry-After` header, or raise `NEXUS_RATE_LIMIT_*` / `NEXUS_BUDGET_*` |
 
-## Reindex everything (after Qdrant loss, or after approving an embedding model)
+## Re-embed (model switch, Qdrant loss) and reindex
 
-Admin → Documents → open a document → Reprocess (per version). For a whole organization, enqueue `reindex_version` jobs for each current version; a bulk "reindex all" admin action is not built (known gap). Keyword search never depends on Qdrant, so search keeps working meanwhile.
+Embeddings live in one Qdrant collection per model identity (`{NEXUS_QDRANT_COLLECTION}_bge_small_384`, `…_gemini_768`; ADR-011). Keyword search never depends on Qdrant, so search keeps working throughout.
+
+**Switch embedding model (or rebuild a lost collection)**
+
+1. Set the new provider (`NEXUS_EMBEDDING_PROVIDER`, and for Gemini the key and `NEXUS_GEMINI_EMBEDDING_PAID_TIER=true`; never the unpaid tier for real documents). Restart. The API validates the target collection at startup and refuses one built for a different model.
+2. For each organization, as an administrator: `POST /api/v1/orgs/{org}/embeddings/reindex` with `{"limit": 500}`. Repeat until `remaining` is 0; versions with a pending job are not queued twice.
+3. Watch `GET /api/v1/orgs/{org}/embeddings/status`: `embedded_versions` rises to `searchable_versions`. `failed_jobs` lists in Admin → jobs (retry from there). Until `ready` is true, dense and hybrid searches run keyword retrieval and report `degraded: index_incomplete`; nothing is served from the old model's vectors.
+4. Validate: `ready: true`; a few searches show `strategy: "hybrid"` with no `degraded`; optionally run the golden evaluation.
+5. Only then remove the old collection, by hand (it is never deleted automatically). `other_indexes` in the status shows what is still recorded. Rolling back before this step is a configuration change: set the old provider again and restart.
+
+**Rebuild chunks as well** (e.g. after changing chunking settings): Admin → Documents → open a document → Reprocess (per version), which re-extracts, re-chunks and re-embeds with the configured model. A bulk "reprocess all" is not built (known gap).
 
 ## Rotate a secret
 

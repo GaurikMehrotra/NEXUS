@@ -31,6 +31,7 @@ from app.db.models import (
     Document,
     DocumentVersion,
     Message,
+    VersionEmbedding,
 )
 from app.orgs.access import Capability, not_found, org_transaction
 from app.retrieval.authorized import authorized_among
@@ -128,6 +129,7 @@ class DiscoverItem(BaseModel):
 class DiscoverOut(BaseModel):
     strategy: str
     semantic: bool
+    degraded: dict[str, Any] | None = None
     items: list[DiscoverItem]
 
 
@@ -249,8 +251,8 @@ async def freshness(
     stale_days: Annotated[int, Query(ge=1, le=3650)] = 180,
 ) -> list[FreshnessItem]:
     """Documents (that the caller may list) whose current version is old, failed, or
-    indexed without vectors while an embedder is configured."""
-    embedder = request.app.state.resources.embedder is not None
+    has no vectors from the configured embedding model."""
+    embedder = request.app.state.resources.embedder
     cutoff = datetime.now(UTC) - timedelta(days=stale_days)
     async with org_transaction(request, user, org_id) as ctx:
         rows = (
@@ -266,13 +268,30 @@ async def freshness(
                 .limit(500)
             )
         ).all()
+        embedded: set[UUID] = set()
+        if embedder is not None and rows:
+            embedded = set(
+                (
+                    await ctx.session.scalars(
+                        select(VersionEmbedding.version_id).where(
+                            VersionEmbedding.org_id == org_id,
+                            VersionEmbedding.embedding_key == embedder.identity.key,
+                            VersionEmbedding.version_id.in_([v.id for _, v in rows]),
+                        )
+                    )
+                ).all()
+            )
     out: list[FreshnessItem] = []
     for doc, version in rows:
         status = version.processing_status.value
         if status in {"failed", "dead"}:
             reason = "processing failed"
-        elif status == "partially_processed" and embedder:
-            reason = "reindex needed (no vectors)"
+        elif (
+            embedder is not None
+            and status in {"completed", "partially_processed"}
+            and version.id not in embedded
+        ):
+            reason = "reindex needed (no vectors for the configured model)"
         elif version.created_at < cutoff:
             reason = f"not updated for {stale_days}+ days"
         else:
@@ -328,7 +347,12 @@ async def discover(
                 score=p.score,
             ),
         )
-    return DiscoverOut(strategy=outcome.strategy, semantic=semantic, items=list(seen.values()))
+    return DiscoverOut(
+        strategy=outcome.strategy,
+        semantic=outcome.strategy != "bm25",
+        degraded=outcome.degraded,
+        items=list(seen.values()),
+    )
 
 
 # --- bookmarks ---------------------------------------------------------------------------

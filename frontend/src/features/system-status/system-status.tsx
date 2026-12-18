@@ -306,7 +306,7 @@ function CapabilitiesCard({ meta }: { meta: MetaQuery }) {
           </div>
         ) : meta.data ? (
           <ul className="flex flex-col gap-2 text-sm" data-testid="capabilities">
-            {CAPABILITIES.map(({ key, label, phase }) => {
+            {CAPABILITIES.map(({ key, label, off }) => {
               const available = meta.data.features[key];
               return (
                 <li key={key} className="flex items-center justify-between gap-3">
@@ -316,8 +316,7 @@ function CapabilitiesCard({ meta }: { meta: MetaQuery }) {
                   ) : (
                     <Badge>
                       <CircleSlash aria-hidden="true" />
-                      <span className="sr-only sm:not-sr-only">Not available yet · </span>
-                      Phase {phase}
+                      {off}
                     </Badge>
                   )}
                 </li>

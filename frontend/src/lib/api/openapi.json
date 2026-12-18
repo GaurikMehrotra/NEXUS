@@ -938,6 +938,62 @@
         "title": "DecisionOut",
         "type": "object"
       },
+      "Degraded": {
+        "description": "Why the requested strategy could not run and what ran instead.",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "index_incomplete",
+              "embedding_unavailable"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "requested": {
+            "enum": [
+              "dense",
+              "bm25",
+              "hybrid",
+              "hybrid_rerank"
+            ],
+            "title": "Requested",
+            "type": "string"
+          },
+          "used": {
+            "enum": [
+              "dense",
+              "bm25",
+              "hybrid",
+              "hybrid_rerank"
+            ],
+            "title": "Used",
+            "type": "string"
+          },
+          "versions_without_vectors": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versions Without Vectors"
+          }
+        },
+        "required": [
+          "requested",
+          "used",
+          "reason",
+          "model"
+        ],
+        "title": "Degraded",
+        "type": "object"
+      },
       "DepartmentOut": {
         "properties": {
           "created_at": {
@@ -1100,6 +1156,18 @@
       },
       "DiscoverOut": {
         "properties": {
+          "degraded": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/DiscoverItem"
@@ -1507,11 +1575,123 @@
         "title": "ElevationOut",
         "type": "object"
       },
+      "EmbeddingIndexOut": {
+        "properties": {
+          "embedding_key": {
+            "title": "Embedding Key",
+            "type": "string"
+          },
+          "versions": {
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "embedding_key",
+          "versions"
+        ],
+        "title": "EmbeddingIndexOut",
+        "type": "object"
+      },
+      "EmbeddingModelOut": {
+        "properties": {
+          "collection": {
+            "title": "Collection",
+            "type": "string"
+          },
+          "dimensions": {
+            "title": "Dimensions",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "revision",
+          "dimensions",
+          "key",
+          "collection"
+        ],
+        "title": "EmbeddingModelOut",
+        "type": "object"
+      },
+      "EmbeddingStatusOut": {
+        "properties": {
+          "configured": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmbeddingModelOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "embedded_versions": {
+            "title": "Embedded Versions",
+            "type": "integer"
+          },
+          "failed_jobs": {
+            "title": "Failed Jobs",
+            "type": "integer"
+          },
+          "other_indexes": {
+            "items": {
+              "$ref": "#/components/schemas/EmbeddingIndexOut"
+            },
+            "title": "Other Indexes",
+            "type": "array"
+          },
+          "pending_jobs": {
+            "title": "Pending Jobs",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "searchable_versions": {
+            "title": "Searchable Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "configured",
+          "searchable_versions",
+          "embedded_versions",
+          "pending_jobs",
+          "failed_jobs",
+          "ready",
+          "other_indexes"
+        ],
+        "title": "EmbeddingStatusOut",
+        "type": "object"
+      },
       "Features": {
-        "description": "Product capabilities. ``False`` means not implemented yet, never 'hidden'.",
+        "description": "What this deployment can do right now: implemented *and* configured.",
         "properties": {
           "authentication": {
             "title": "Authentication",
+            "type": "boolean"
+          },
+          "dense_retrieval": {
+            "title": "Dense Retrieval",
             "type": "boolean"
           },
           "documents": {
@@ -1535,6 +1715,7 @@
           "authentication",
           "documents",
           "retrieval",
+          "dense_retrieval",
           "generation",
           "reranking"
         ],
@@ -3525,6 +3706,42 @@
         "title": "ReadinessReport",
         "type": "object"
       },
+      "ReindexIn": {
+        "properties": {
+          "limit": {
+            "default": 500,
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "ReindexIn",
+        "type": "object"
+      },
+      "ReindexOut": {
+        "properties": {
+          "already_pending": {
+            "title": "Already Pending",
+            "type": "integer"
+          },
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued",
+          "already_pending",
+          "remaining"
+        ],
+        "title": "ReindexOut",
+        "type": "object"
+      },
       "ReviewEventOut": {
         "properties": {
           "action": {
@@ -3691,12 +3908,32 @@
       },
       "SearchOut": {
         "properties": {
+          "degraded": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Degraded"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "passages": {
             "items": {
               "$ref": "#/components/schemas/PassageOut"
             },
             "title": "Passages",
             "type": "array"
+          },
+          "requested_strategy": {
+            "enum": [
+              "dense",
+              "bm25",
+              "hybrid",
+              "hybrid_rerank"
+            ],
+            "title": "Requested Strategy",
+            "type": "string"
           },
           "stats": {
             "additionalProperties": true,
@@ -3722,6 +3959,7 @@
         "required": [
           "trace_id",
           "strategy",
+          "requested_strategy",
           "passages",
           "stats"
         ],
@@ -8078,6 +8316,111 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/embeddings/reindex": {
+      "post": {
+        "description": "Queue ``embed_version`` jobs for searchable versions that have no vectors from the\nconfigured model yet, in bounded batches (call again until ``remaining`` is 0). Versions\nwith a pending job are not queued twice. Other models' collections are left untouched;\nsearches use dense retrieval only once the configured model covers every version.",
+        "operationId": "embedding_reindex_api_v1_orgs__org_id__embeddings_reindex_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReindexIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Embedding Reindex",
+        "tags": [
+          "ingestion"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/embeddings/status": {
+      "get": {
+        "description": "Progress of the configured model's index for this organization (counts only).",
+        "operationId": "embedding_status_api_v1_orgs__org_id__embeddings_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbeddingStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Embedding Status",
+        "tags": [
+          "ingestion"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/evaluations/runs": {
       "get": {
         "operationId": "list_runs_api_v1_orgs__org_id__evaluations_runs_get",
@@ -8754,7 +9097,7 @@
     },
     "/api/v1/orgs/{org_id}/insights/freshness": {
       "get": {
-        "description": "Documents (that the caller may list) whose current version is old, failed, or\nindexed without vectors while an embedder is configured.",
+        "description": "Documents (that the caller may list) whose current version is old, failed, or\nhas no vectors from the configured embedding model.",
         "operationId": "freshness_api_v1_orgs__org_id__insights_freshness_get",
         "parameters": [
           {

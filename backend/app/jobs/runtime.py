@@ -21,6 +21,7 @@ from app.db.engine import SessionFactory, create_session_factory
 from app.ingestion.embedding import Embedder, build_embedder
 from app.ingestion.pipeline import IngestDeps, ingest_version
 from app.ingestion.purge import purge_document
+from app.ingestion.reembed import embed_version
 from app.ingestion.vectors import ChunkVectors
 from app.jobs.queue import JobQueue
 from app.jobs.worker import JobContext, Worker
@@ -72,7 +73,9 @@ def build_worker(
         closers.append(vector_store.close)
     if embedder is None and use_configured_embedder:
         embedder = build_embedder(settings)
-    vectors = ChunkVectors(vector_store.client, settings.qdrant_collection)
+    vectors = ChunkVectors(
+        vector_store.client, settings.qdrant_collection, embedder.identity if embedder else None
+    )
     deps = IngestDeps(settings=settings, storage=storage, vectors=vectors, embedder=embedder)
 
     async def purge(ctx: JobContext) -> None:
@@ -89,6 +92,7 @@ def build_worker(
         {
             "ingest_version": partial(ingest_version, deps=deps),
             "reindex_version": partial(ingest_version, deps=deps),
+            "embed_version": partial(embed_version, deps=deps),
             "purge_document": purge,
         },
         worker_id=worker_id,

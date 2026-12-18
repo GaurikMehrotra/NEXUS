@@ -45,11 +45,12 @@ from app.db.models import (
     DocumentVersion,
     PipelineStageRun,
     ProcessingStatus,
+    VersionEmbedding,
 )
 from app.db.session import scoped_transaction
 from app.ingestion.analyzer import ANALYZER_VERSION, term_frequencies
 from app.ingestion.chunking import ChunkDraft, ChunkingConfig, chunk_document, chunk_id
-from app.ingestion.embedding import Embedder
+from app.ingestion.embedding import Embedder, EmbeddingError, EmbeddingIdentity, validate_vectors
 from app.ingestion.extractors import extract
 from app.ingestion.model import ExtractedDocument, ExtractionError
 from app.ingestion.vectors import ChunkVectors
@@ -303,7 +304,8 @@ async def _activate(
     meta: dict[str, Any],
     config: ChunkingConfig,
     page_count: int | None,
-    embedding_model: str | None,
+    embedding: EmbeddingIdentity | None,
+    chunk_count: int,
 ) -> list[UUID]:
     """Mark the version complete and move the document's current pointer, atomically.
 
@@ -336,9 +338,11 @@ async def _activate(
                 extraction_meta=meta,
                 chunking_config={**config.snapshot(), "analyzer": ANALYZER_VERSION},
                 page_count=page_count,
-                embedding_model=embedding_model,
+                embedding_model=embedding.model if embedding else None,
             )
         )
+        if embedding is not None:
+            await record_embedding(session, ctx.org_id, target.version_id, embedding, chunk_count)
         # Only a newer version replaces the one being served.
         await session.execute(
             text("""
@@ -369,7 +373,44 @@ async def _activate(
         )
         if stale:
             await session.execute(delete(Chunk).where(Chunk.version_id.in_(stale)))
+            await session.execute(
+                delete(VersionEmbedding).where(VersionEmbedding.version_id.in_(stale))
+            )
         return list(stale)
+
+
+async def record_embedding(
+    session: Any, org_id: UUID, version_id: UUID, identity: EmbeddingIdentity, chunk_count: int
+) -> None:
+    """Record (or refresh) that the version's vectors are stored for ``identity``."""
+    await session.execute(
+        text("""
+            INSERT INTO nexus.version_embeddings
+              (org_id, version_id, embedding_key, provider, model, model_revision, dimensions,
+               format_version, chunk_count)
+            VALUES (:org, :version, :key, :provider, :model, :revision, :dims, :fmt, :chunks)
+            ON CONFLICT (version_id, embedding_key) DO UPDATE
+              SET chunk_count = EXCLUDED.chunk_count, embedded_at = now()
+        """),
+        {
+            "org": org_id,
+            "version": version_id,
+            "key": identity.key,
+            "provider": identity.provider,
+            "model": identity.model,
+            "revision": identity.revision,
+            "dims": identity.dimensions,
+            "fmt": identity.format_version,
+            "chunks": chunk_count,
+        },
+    )
+
+
+async def _forget_embeddings(ctx: JobContext, version_id: UUID) -> None:
+    async with scoped_transaction(ctx.sessions, org_id=ctx.org_id) as session:
+        await session.execute(
+            delete(VersionEmbedding).where(VersionEmbedding.version_id == version_id)
+        )
 
 
 async def ingest_version(ctx: JobContext, deps: IngestDeps) -> None:
@@ -417,18 +458,34 @@ async def ingest_version(ctx: JobContext, deps: IngestDeps) -> None:
             if deps.embedder is None:
                 metrics.update(skipped=True, reason="embedding_not_configured")
             else:
-                for i in range(0, len(drafts), EMBED_BATCH):
-                    batch = [d.text for d in drafts[i : i + EMBED_BATCH]]
-                    got = await deps.embedder.embed(batch)
-                    if len(got) != len(batch):
-                        raise RuntimeError("embedder returned the wrong number of vectors")
-                    vectors.extend(got)
-                metrics.update(vectors=len(vectors), model=deps.embedder.model_id)
+                started = time.perf_counter()
+                texts = [d.text for d in drafts]
+                for i in range(0, len(texts), EMBED_BATCH):
+                    batch = texts[i : i + EMBED_BATCH]
+                    vectors.extend(
+                        validate_vectors(
+                            await deps.embedder.embed_documents(batch),
+                            count=len(batch),
+                            dimensions=deps.embedder.dimensions,
+                        )
+                    )
+                counter = getattr(deps.embedder, "count_truncated", None)
+                metrics.update(
+                    truncated_inputs=counter(texts) if counter else None,
+                    vectors=len(vectors),
+                    model=deps.embedder.model_id,
+                    embedding_key=deps.embedder.identity.key,
+                    embed_ms=round((time.perf_counter() - started) * 1000, 1),
+                )
 
         async with stages.run("index", ProcessingStatus.INDEXING) as metrics:
             await _write_chunks(ctx, target, drafts, terms)
+            # The chunks were rewritten: vectors of this version in any model's collection
+            # (and the records saying they exist) are stale until re-embedded.
+            await _forget_embeddings(ctx, version_id)
+            await deps.vectors.delete_version(version_id)
             if deps.embedder is not None:
-                await deps.vectors.ensure_collection(deps.embedder.dimensions)
+                await deps.vectors.ensure_collection()
                 await deps.vectors.replace_version(
                     org_id=ctx.org_id,
                     document_id=target.document_id,
@@ -438,8 +495,6 @@ async def ingest_version(ctx: JobContext, deps: IngestDeps) -> None:
                         for d, v in zip(drafts, vectors, strict=True)
                     ],
                 )
-            else:
-                await deps.vectors.delete_version(version_id)  # stale vectors from a past model
             metrics.update(chunks=len(drafts))
 
         async with stages.run("verify", ProcessingStatus.VERIFYING) as metrics:
@@ -454,7 +509,8 @@ async def ingest_version(ctx: JobContext, deps: IngestDeps) -> None:
                 meta=document.meta,
                 config=config,
                 page_count=document.page_count,
-                embedding_model=deps.embedder.model_id if deps.embedder else None,
+                embedding=deps.embedder.identity if deps.embedder else None,
+                chunk_count=len(drafts),
             )
             metrics.update(superseded_versions=len(stale))
         for old in stale:
@@ -475,4 +531,8 @@ async def ingest_version(ctx: JobContext, deps: IngestDeps) -> None:
         )
         if isinstance(error, _VerificationError):
             raise JobError("verification_failed", str(error)) from error
+        if isinstance(error, EmbeddingError):
+            # Retryable (an outage passes); the version is never marked processed meanwhile.
+            # Only the code is stored: provider messages are not persisted.
+            raise JobError("embedding_failed") from error
         raise

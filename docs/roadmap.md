@@ -100,8 +100,8 @@ Each criterion is verified by a command whose output is checked.
 - [x] Postgres job queue per ADR-005 with tests for: transactional enqueue, concurrent claim (no double processing with N workers), lease expiry recovery, backoff, max attempts → dead, retry of dead jobs, idempotent re-execution.
 - [x] Extractors for PDF (pypdfium2 + pdfplumber), DOCX, HTML, Markdown, CSV producing a common structure with pages, headings, tables and offsets; fixture tests per format including malformed and hostile files (zip bomb, XML entity expansion, oversized pages, encrypted PDF, mislabelled extension).
 - [x] Structure-aware chunking (heading, paragraph, page, table aware; configurable size and overlap; parent-child) with provenance fields; property test: concatenating chunk spans reproduces the normalized text exactly; every chunk's offsets point to its text.
-- [ ] Embedding model selected with publisher, license, size, runtime and purpose recorded and **approved by the owner before download**.
-- [x] BM25 postings written per ADR-002; dense vectors upserted to Qdrant (exercised with a test double until a model is approved); verification step compares counts; version activated atomically.
+- [x] Embedding model selected with publisher, license, size, runtime and purpose recorded and **approved by the owner before download**: `BAAI/bge-small-en-v1.5` (MIT, 384 dims, local ONNX, 67 MB, pinned revision and checksums) and optional paid-tier `gemini-embedding-001` (768 dims); [ADR-011](adr/011-embedding-models-and-index-identity.md).
+- [x] BM25 postings written per ADR-002; dense vectors upserted to a model-specific Qdrant collection (real BGE Small since ADR-011); verification step compares counts; version activated atomically.
 - [x] Every stage records status, timing and safe error codes; UI shows per-stage progress and retry.
 - [x] Purge job deletes Qdrant points, chunks, postings and storage objects for all versions, verifies, retries on failure (deletion propagation test).
 - [x] Measured and recorded: ingestion time per page per format, DB bytes per 100 pages, Qdrant memory per 1k chunks.
@@ -112,12 +112,12 @@ Each criterion is verified by a command whose output is checked.
 
 ### Acceptance criteria
 
-- [ ] Strategies `dense`, `bm25`, `hybrid` (RRF) and `hybrid_rerank`, each callable independently with validated configuration. **`bm25` is complete and independent of embeddings; `dense`, `hybrid` and `hybrid_rerank` are implemented behind replaceable embedder/reranker interfaces but return 409 until a model is approved and installed (tested only with test doubles).**
+- [ ] Strategies `dense`, `bm25`, `hybrid` (RRF) and `hybrid_rerank`, each callable independently with validated configuration. **`bm25`, `dense` and `hybrid` are operational (BGE Small, ADR-011), with explicit keyword fallback when the index is incomplete or the model unavailable; `hybrid_rerank` returns 409 because no reranker is approved.**
 - [x] BM25 matches the pure-Python reference implementation within `1e-9` on fixtures; T-08 test (unreadable documents do not change a member's BM25 scores) passes.
 - [ ] Authorized version set applied to both retrievers; post-fusion revalidation; text loaded only for revalidated candidates; reranker input spy test (AZ-14) passes (test doubles); revocation, version and tenant tests pass. *AZ-03/12/13/18 are covered by the retrieval tests; a one-to-one mapping to the AZ catalogue is still to be done.*
 - [x] Retrieval traces stored without text and filtered on read.
 - [ ] Minimal evaluation harness and an initial golden set (≥ 30 questions over the fictional Acme corpus, including unanswerable and restricted cases) report Recall@k, Precision@k, MRR and nDCG@k for all four strategies; results stored and shown in a basic comparison view.
-- [x] Measured (BM25 only; dense strategies need a model): p50/p95 latency at 1k and 10k chunks locally; cost of computing the authorized set at 1k and 10k documents. See [free-tier-constraints.md](free-tier-constraints.md#measured-retrieval-costs-phase-5).
+- [x] Measured (BM25; BGE embedding costs in [free-tier-constraints.md](free-tier-constraints.md#measured-embedding-costs-bge-small-adr-011)): p50/p95 latency at 1k and 10k chunks locally; cost of computing the authorized set at 1k and 10k documents. See [free-tier-constraints.md](free-tier-constraints.md#measured-retrieval-costs-phase-5).
 
 ---
 
@@ -150,7 +150,7 @@ Each criterion is verified by a command whose output is checked.
 ## Phase 9 — Advanced features
 
 - [x] Knowledge gaps from repeated abstentions; conflict detection across documents/versions labelled "detected"; semantic discovery over authorized content; bookmarks; structured feedback analytics; freshness (stale, reindex needed); permission-respecting exports with CSV formula-injection protection; evaluation dashboard.
-  - Discovery is keyword (BM25) until an embedding model is approved; the API reports `semantic: false`. Conflicts are those *reported by answers* (labelled "detected"), not a standalone cross-document detector. The evaluation dashboard is the Phase 5 `/evaluation` page.
+  - Discovery is hybrid when an embedding model is configured and its index is complete, keyword otherwise; the API reports `semantic` and any `degraded` reason. Conflicts are those *reported by answers* (labelled "detected"), not a standalone cross-document detector. The evaluation dashboard is the Phase 5 `/evaluation` page.
 
 ## Phase 10 — UI polish and product experience
 
@@ -160,7 +160,7 @@ Each criterion is verified by a command whose output is checked.
 ## Phase 11 — Evaluation and optimization
 
 - [x] Golden dataset ≥ 100 cases across answerable, unanswerable, conflict, injection and leakage categories; retrieval, generation, security and performance metrics measured and published in the evaluation dashboard and in `docs/evaluation-report.md`; optimizations justified by before/after numbers.
-  - Retrieval metrics are published; dense/hybrid/rerank and generation metrics are *not measured* because no model is approved or configured (see the report). The 102-case dataset is `acme-golden-v2`.
+  - Retrieval metrics are published for BM25, dense and hybrid (real BGE Small); rerank and generation metrics are *not measured* because no reranker is approved and no generator is configured (see the report). The 102-case dataset is `acme-golden-v2`.
 
 ## Phase 12 — Deployment and launch
 

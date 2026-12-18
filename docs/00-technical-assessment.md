@@ -9,6 +9,7 @@ Date: 2026-12-09
 > - Permissions are **not** copied into Qdrant payloads; retrieval filters on a query-time authorized version set ([ADR-003](adr/003-query-time-authorized-version-set.md)), replacing the payload filter in §5.3.
 > - Owner decisions: pypdfium2 + pdfplumber ([ADR-001](adr/001-pdf-extraction-libraries.md)); administrators do not read content by default, with audited elevation ([ADR-004](adr/004-admin-content-separation-and-elevation.md)); Apache-2.0 license; one branch and pull request per phase.
 > - The authoritative Phase 0/1 acceptance criteria are in the [roadmap](roadmap.md).
+> - Embeddings (C2, §5): the owner approved local `BAAI/bge-small-en-v1.5` (384 dims) and optional paid-tier `gemini-embedding-001` (768 dims); no reranker. Each model has its own Qdrant collection and per-version records ([ADR-011](adr/011-embedding-models-and-index-identity.md)). Measured: the API with BGE uses 371–455 MiB RSS, so C2's concern holds; Render Free stays keyword-only ([free-tier-constraints.md](free-tier-constraints.md#measured-embedding-costs-bge-small-adr-011)).
 
 ---
 

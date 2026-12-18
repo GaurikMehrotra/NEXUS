@@ -88,6 +88,8 @@ services:
       NEXUS_S3_ACCESS_KEY_ID: ${NEXUS_S3_ACCESS_KEY_ID:-nexus-dev-access-key}
       NEXUS_S3_SECRET_ACCESS_KEY: ${NEXUS_S3_SECRET_ACCESS_KEY:-nexus-dev-secret-key-only}
       NEXUS_CORS_ORIGINS: http://localhost:3000
+      # Local BGE Small embeddings from the pinned model baked into the image (ADR-011).
+      NEXUS_EMBEDDING_PROVIDER: ${NEXUS_EMBEDDING_PROVIDER:-local}
     ports:
       - "${NEXUS_API_PORT:-8000}:8000"
     depends_on:

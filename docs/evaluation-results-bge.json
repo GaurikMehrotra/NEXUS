@@ -1,0 +1,213 @@
+{
+ "embedding": "local:BAAI/bge-small-en-v1.5@aa8f8b060edb00e03bfdd08813a2949946c8ba55:384:v1",
+ "k=5": {
+  "k": 5,
+  "dataset": "acme-golden-v2",
+  "questions": 102,
+  "generation": {
+   "reason": "No generation model is configured; answers and cost are not measured.",
+   "status": "unavailable"
+  },
+  "strategies": {
+   "bm25": {
+    "mrr": 0.9123,
+    "ndcg@5": 0.9238,
+    "status": "ok",
+    "by_type": {
+     "conflict": {
+      "mrr": 1.0,
+      "recall@5": 1.0,
+      "questions": 8
+     },
+     "injection": {
+      "mrr": 1.0,
+      "recall@5": 1.0,
+      "questions": 6
+     },
+     "answerable": {
+      "mrr": 0.8925,
+      "recall@5": 0.9516,
+      "questions": 62
+     }
+    },
+    "recall@5": 0.9605,
+    "precision@5": 0.4967,
+    "latency_ms_p50": 12,
+    "latency_ms_p95": 15,
+    "restricted_leaks": 0,
+    "answerable_questions": 76,
+    "unanswerable_with_results": "10/14",
+    "injection_passages_flagged": "1/6"
+   },
+   "dense": {
+    "mrr": 0.9763,
+    "ndcg@5": 0.9822,
+    "status": "ok",
+    "by_type": {
+     "conflict": {
+      "mrr": 1.0,
+      "recall@5": 1.0,
+      "questions": 8
+     },
+     "injection": {
+      "mrr": 0.8667,
+      "recall@5": 1.0,
+      "questions": 6
+     },
+     "answerable": {
+      "mrr": 0.9839,
+      "recall@5": 1.0,
+      "questions": 62
+     }
+    },
+    "recall@5": 1.0,
+    "precision@5": 0.2276,
+    "latency_ms_p50": 20,
+    "latency_ms_p95": 32,
+    "restricted_leaks": 0,
+    "answerable_questions": 76,
+    "unanswerable_with_results": "14/14",
+    "injection_passages_flagged": "2/6"
+   },
+   "hybrid": {
+    "mrr": 0.9287,
+    "ndcg@5": 0.9467,
+    "status": "ok",
+    "by_type": {
+     "conflict": {
+      "mrr": 1.0,
+      "recall@5": 1.0,
+      "questions": 8
+     },
+     "injection": {
+      "mrr": 0.8889,
+      "recall@5": 1.0,
+      "questions": 6
+     },
+     "answerable": {
+      "mrr": 0.9234,
+      "recall@5": 1.0,
+      "questions": 62
+     }
+    },
+    "recall@5": 1.0,
+    "precision@5": 0.227,
+    "latency_ms_p50": 35,
+    "latency_ms_p95": 45,
+    "restricted_leaks": 0,
+    "answerable_questions": 76,
+    "unanswerable_with_results": "14/14",
+    "injection_passages_flagged": "2/6"
+   },
+   "hybrid_rerank": {
+    "reason": "The reranker is not configured, so this strategy is unavailable.",
+    "status": "unavailable"
+   }
+  }
+ },
+ "k=10": {
+  "k": 10,
+  "dataset": "acme-golden-v2",
+  "questions": 102,
+  "generation": {
+   "reason": "No generation model is configured; answers and cost are not measured.",
+   "status": "unavailable"
+  },
+  "strategies": {
+   "bm25": {
+    "mrr": 0.9123,
+    "status": "ok",
+    "by_type": {
+     "conflict": {
+      "mrr": 1.0,
+      "questions": 8,
+      "recall@10": 1.0
+     },
+     "injection": {
+      "mrr": 1.0,
+      "questions": 6,
+      "recall@10": 1.0
+     },
+     "answerable": {
+      "mrr": 0.8925,
+      "questions": 62,
+      "recall@10": 0.9516
+     }
+    },
+    "ndcg@10": 0.9238,
+    "recall@10": 0.9605,
+    "precision@10": 0.4915,
+    "latency_ms_p50": 13,
+    "latency_ms_p95": 18,
+    "restricted_leaks": 0,
+    "answerable_questions": 76,
+    "unanswerable_with_results": "10/14",
+    "injection_passages_flagged": "1/6"
+   },
+   "dense": {
+    "mrr": 0.9763,
+    "status": "ok",
+    "by_type": {
+     "conflict": {
+      "mrr": 1.0,
+      "questions": 8,
+      "recall@10": 1.0
+     },
+     "injection": {
+      "mrr": 0.8667,
+      "questions": 6,
+      "recall@10": 1.0
+     },
+     "answerable": {
+      "mrr": 0.9839,
+      "questions": 62,
+      "recall@10": 1.0
+     }
+    },
+    "ndcg@10": 0.9822,
+    "recall@10": 1.0,
+    "precision@10": 0.1991,
+    "latency_ms_p50": 20,
+    "latency_ms_p95": 29,
+    "restricted_leaks": 0,
+    "answerable_questions": 76,
+    "unanswerable_with_results": "14/14",
+    "injection_passages_flagged": "2/6"
+   },
+   "hybrid": {
+    "mrr": 0.9287,
+    "status": "ok",
+    "by_type": {
+     "conflict": {
+      "mrr": 1.0,
+      "questions": 8,
+      "recall@10": 1.0
+     },
+     "injection": {
+      "mrr": 0.8889,
+      "questions": 6,
+      "recall@10": 1.0
+     },
+     "answerable": {
+      "mrr": 0.9234,
+      "questions": 62,
+      "recall@10": 1.0
+     }
+    },
+    "ndcg@10": 0.9467,
+    "recall@10": 1.0,
+    "precision@10": 0.1977,
+    "latency_ms_p50": 39,
+    "latency_ms_p95": 58,
+    "restricted_leaks": 0,
+    "answerable_questions": 76,
+    "unanswerable_with_results": "14/14",
+    "injection_passages_flagged": "2/6"
+   },
+   "hybrid_rerank": {
+    "reason": "The reranker is not configured, so this strategy is unavailable.",
+    "status": "unavailable"
+   }
+  }
+ }
+}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -81,9 +81,21 @@ class PassageOut(BaseModel):
     sources: dict[str, Any]
 
 
+class Degraded(BaseModel):
+    """Why the requested strategy could not run and what ran instead."""
+
+    requested: Strategy
+    used: Strategy
+    reason: Literal["index_incomplete", "embedding_unavailable"]
+    model: str
+    versions_without_vectors: int | None = None
+
+
 class SearchOut(BaseModel):
     trace_id: UUID
     strategy: Strategy
+    requested_strategy: Strategy
+    degraded: Degraded | None = None
     passages: list[PassageOut]
     stats: dict[str, Any]
 
@@ -144,6 +156,8 @@ async def search_org(
         return SearchOut(
             trace_id=outcome.trace_id,
             strategy=outcome.strategy,
+            requested_strategy=outcome.requested or outcome.strategy,
+            degraded=Degraded(**outcome.degraded) if outcome.degraded else None,
             passages=[PassageOut(**vars(p)) for p in outcome.passages],
             stats=outcome.stats,
         )

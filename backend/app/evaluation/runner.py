@@ -71,6 +71,7 @@ async def run_evaluation(
         unanswerable = 0
         leaks = 0
         latencies: list[int] = []
+        degraded: dict[str, Any] | None = None
         try:
             for q in dataset["questions"]:
                 outcome = await search(
@@ -86,6 +87,9 @@ async def run_evaluation(
                     embedder=embedder,
                     reranker=reranker,
                 )
+                if outcome.degraded is not None:
+                    degraded = outcome.degraded
+                    break
                 latencies.append(int(outcome.stats.get("latency_ms", 0)))
                 ranked = doc_ranking([p.document_title for p in outcome.passages])
                 if q["type"] == "restricted":
@@ -112,6 +116,10 @@ async def run_evaluation(
             if error.status != 409:
                 raise
             strategies[strategy] = {"status": "unavailable", "reason": str(error.detail)}
+            continue
+        if degraded is not None:
+            # Scores from the keyword fallback must never be reported as dense results.
+            strategies[strategy] = {"status": "degraded", **degraded}
             continue
         strategies[strategy] = {
             "status": "ok",

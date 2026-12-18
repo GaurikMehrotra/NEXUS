@@ -14,3 +14,4 @@ Short records of decisions that are expensive to reverse. Format: context, decis
 | [008](008-chunk-text-and-provenance-in-postgres.md) | Chunk text and provenance stored in PostgreSQL; Qdrant holds no text | Accepted |
 | [009](009-answer-modes-and-citation-validation.md) | Answer modes (generated / evidence-only / abstained) and server-side citation validation | Accepted |
 | [010](010-provider-adapters.md) | Provider adapters; S3 API for all object storage | Accepted |
+| [011](011-embedding-models-and-index-identity.md) | Approved embedding models, model-specific indexes and staged re-embedding | Accepted |

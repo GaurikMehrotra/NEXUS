@@ -921,6 +921,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/embeddings/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Embedding Reindex
+         * @description Queue ``embed_version`` jobs for searchable versions that have no vectors from the
+         *     configured model yet, in bounded batches (call again until ``remaining`` is 0). Versions
+         *     with a pending job are not queued twice. Other models' collections are left untouched;
+         *     searches use dense retrieval only once the configured model covers every version.
+         */
+        post: operations["embedding_reindex_api_v1_orgs__org_id__embeddings_reindex_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/embeddings/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Embedding Status
+         * @description Progress of the configured model's index for this organization (counts only).
+         */
+        get: operations["embedding_status_api_v1_orgs__org_id__embeddings_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/evaluations/runs": {
         parameters: {
             query?: never;
@@ -1081,7 +1124,7 @@ export interface paths {
         /**
          * Freshness
          * @description Documents (that the caller may list) whose current version is old, failed, or
-         *     indexed without vectors while an embedder is configured.
+         *     has no vectors from the configured embedding model.
          */
         get: operations["freshness_api_v1_orgs__org_id__insights_freshness_get"];
         put?: never;
@@ -1650,6 +1693,31 @@ export interface components {
             /** Via Elevation */
             via_elevation: boolean;
         };
+        /**
+         * Degraded
+         * @description Why the requested strategy could not run and what ran instead.
+         */
+        Degraded: {
+            /** Model */
+            model: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "index_incomplete" | "embedding_unavailable";
+            /**
+             * Requested
+             * @enum {string}
+             */
+            requested: "dense" | "bm25" | "hybrid" | "hybrid_rerank";
+            /**
+             * Used
+             * @enum {string}
+             */
+            used: "dense" | "bm25" | "hybrid" | "hybrid_rerank";
+            /** Versions Without Vectors */
+            versions_without_vectors?: number | null;
+        };
         /** DepartmentOut */
         DepartmentOut: {
             /**
@@ -1719,6 +1787,10 @@ export interface components {
         };
         /** DiscoverOut */
         DiscoverOut: {
+            /** Degraded */
+            degraded?: {
+                [key: string]: unknown;
+            } | null;
             /** Items */
             items: components["schemas"]["DiscoverItem"][];
             /** Semantic */
@@ -1866,13 +1938,53 @@ export interface components {
             /** User Name */
             user_name: string;
         };
+        /** EmbeddingIndexOut */
+        EmbeddingIndexOut: {
+            /** Embedding Key */
+            embedding_key: string;
+            /** Versions */
+            versions: number;
+        };
+        /** EmbeddingModelOut */
+        EmbeddingModelOut: {
+            /** Collection */
+            collection: string;
+            /** Dimensions */
+            dimensions: number;
+            /** Key */
+            key: string;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Revision */
+            revision: string;
+        };
+        /** EmbeddingStatusOut */
+        EmbeddingStatusOut: {
+            configured: components["schemas"]["EmbeddingModelOut"] | null;
+            /** Embedded Versions */
+            embedded_versions: number;
+            /** Failed Jobs */
+            failed_jobs: number;
+            /** Other Indexes */
+            other_indexes: components["schemas"]["EmbeddingIndexOut"][];
+            /** Pending Jobs */
+            pending_jobs: number;
+            /** Ready */
+            ready: boolean;
+            /** Searchable Versions */
+            searchable_versions: number;
+        };
         /**
          * Features
-         * @description Product capabilities. ``False`` means not implemented yet, never 'hidden'.
+         * @description What this deployment can do right now: implemented *and* configured.
          */
         Features: {
             /** Authentication */
             authentication: boolean;
+            /** Dense Retrieval */
+            dense_retrieval: boolean;
             /** Documents */
             documents: boolean;
             /** Generation */
@@ -2559,6 +2671,23 @@ export interface components {
              */
             status: "ready" | "not_ready";
         };
+        /** ReindexIn */
+        ReindexIn: {
+            /**
+             * Limit
+             * @default 500
+             */
+            limit: number;
+        };
+        /** ReindexOut */
+        ReindexOut: {
+            /** Already Pending */
+            already_pending: number;
+            /** Queued */
+            queued: number;
+            /** Remaining */
+            remaining: number;
+        };
         /** ReviewEventOut */
         ReviewEventOut: {
             /** Action */
@@ -2628,8 +2757,14 @@ export interface components {
         };
         /** SearchOut */
         SearchOut: {
+            degraded?: components["schemas"]["Degraded"] | null;
             /** Passages */
             passages: components["schemas"]["PassageOut"][];
+            /**
+             * Requested Strategy
+             * @enum {string}
+             */
+            requested_strategy: "dense" | "bm25" | "hybrid" | "hybrid_rerank";
             /** Stats */
             stats: {
                 [key: string]: unknown;
@@ -4959,6 +5094,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    embedding_reindex_api_v1_orgs__org_id__embeddings_reindex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReindexIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReindexOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    embedding_status_api_v1_orgs__org_id__embeddings_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingStatusOut"];
+                };
             };
             /** @description Validation Error */
             422: {

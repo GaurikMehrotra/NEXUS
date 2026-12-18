@@ -147,14 +147,16 @@ async def test_openapi_is_served_and_docs_follow_settings() -> None:
         assert (await client.get("/api/v1/docs")).status_code == 404
 
 
-async def test_meta_reports_unimplemented_features_honestly(client: httpx.AsyncClient) -> None:
+async def test_meta_reports_what_is_configured_honestly(client: httpx.AsyncClient) -> None:
     body = (await client.get("/api/v1/meta")).json()
     assert body["name"] == "nexus"
     assert body["environment"] == "test"
+    # The test settings configure no embedding, generation or reranking model.
     assert body["features"] == {
-        "authentication": True,  # Phase 2
-        "documents": False,
-        "retrieval": False,
+        "authentication": True,
+        "documents": True,
+        "retrieval": True,
+        "dense_retrieval": False,
         "generation": False,
         "reranking": False,
     }

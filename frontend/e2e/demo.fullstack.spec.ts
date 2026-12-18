@@ -34,7 +34,7 @@ test("evidence-only answer, abstention, hostile document and search on the real 
   });
   await expect(page.getByTestId("documents-table")).toContainText(`leave-${id}`, { timeout: 20_000 });
   await page.getByRole("link", { name: `leave-${id}` }).click();
-  await expect(page.getByTestId("versions")).toContainText("Partly processed", { timeout: 30_000 });
+  await expect(page.getByTestId("versions")).toContainText("Ready", { timeout: 60_000 });
 
   // Scenario 8: keyword search finds it.
   await page.goto("/search");

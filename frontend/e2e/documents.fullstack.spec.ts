@@ -36,8 +36,8 @@ test("owner creates a collection, uploads a document and edits its access", asyn
   await page.getByRole("link", { name: `handbook-${id}` }).click();
   await expect(page.getByTestId("document-detail")).toBeVisible();
   await expect(page.getByTestId("versions")).toContainText("v1");
-  // The in-process worker ingests the file: keyword-indexed until an embedding model is approved.
-  await expect(page.getByTestId("versions")).toContainText("Partly processed", { timeout: 30_000 });
+  // The in-process worker ingests the file with the local BGE model: keyword and vector indexed.
+  await expect(page.getByTestId("versions")).toContainText("Ready", { timeout: 60_000 });
   await page.getByRole("button", { name: "Processing" }).click();
   await expect(page.getByTestId("processing-v1")).toContainText("Extract text");
   await expect(page.getByTestId("acl-editor")).toBeVisible();

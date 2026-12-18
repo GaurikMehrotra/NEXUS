@@ -86,12 +86,28 @@ def abstain(reason: str, **extra: Any) -> AnswerResult:
     return AnswerResult("abstained", reason, text, answer, **extra)
 
 
+def _best_keyword_score(passages: list[Passage], strategy: Strategy) -> float | None:
+    """The best raw BM25 score among the passages, or None if keyword retrieval found none.
+
+    Dense retrieval always returns nearest neighbours, even for nonsense, and fused scores
+    carry no absolute meaning; so the evidence gate is the keyword score in every strategy.
+    Dense retrieval improves ranking but never turns "nothing matched" into an answer.
+    """
+    if strategy == "bm25":
+        return passages[0].score if passages else None
+    scores = [
+        float(p.sources["bm25"]["score"])
+        for p in passages
+        if p.sources.get("bm25", {}).get("score") is not None
+    ]
+    return max(scores) if scores else None
+
+
 def _sufficient(passages: list[Passage], strategy: Strategy, settings: Settings) -> bool:
     if len(passages) < settings.answer_min_supporting_passages:
         return False
-    if strategy == "bm25":  # raw BM25 scores are comparable; fused scores are not
-        return passages[0].score >= settings.answer_min_bm25_score
-    return True
+    best = _best_keyword_score(passages, strategy)
+    return best is not None and best >= settings.answer_min_bm25_score
 
 
 async def _record_usage(
@@ -220,7 +236,9 @@ async def generate_answer(
         result.latency_ms = int((time.perf_counter() - started) * 1000)
         return result
 
-    if not passages:
+    if not passages or _best_keyword_score(passages, outcome.strategy) is None:
+        # No passage, or only dense neighbours with no keyword support: same answer as an
+        # empty keyword result (and as a permission-filtered miss, AZ-04).
         return done(abstain("no_evidence", **base))
     if not _sufficient(passages, outcome.strategy, settings):
         return done(abstain("insufficient_evidence", **base))

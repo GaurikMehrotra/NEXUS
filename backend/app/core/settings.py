@@ -58,6 +58,13 @@ def _package_version() -> str:
         return "0.0.0"
 
 
+# The only model each embedding provider may use, with its vector size (owner-approved).
+EMBEDDING_SPECS: dict[str, tuple[str, int]] = {
+    "local": ("BAAI/bge-small-en-v1.5", 384),
+    "gemini": ("gemini-embedding-001", 768),
+}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="NEXUS_",
@@ -136,11 +143,28 @@ class Settings(BaseSettings):
     # Extraction limits: hostile or enormous files fail with a safe code, not an OOM.
     max_extracted_chars: int = Field(default=5_000_000, ge=1_000, le=100_000_000)
     max_pdf_pages: int = Field(default=2_000, ge=1, le=100_000)
-    # Dense retrieval (Phase 4/5). "none" indexes keywords only (versions end partially_processed).
-    embedding_provider: Literal["none", "local"] = "none"
-    embedding_model: str | None = None
-    embedding_dimensions: int | None = Field(default=None, ge=8, le=8_192)
-    qdrant_collection: str = "nexus_chunks"
+    # Dense retrieval. "local" (default): BAAI/bge-small-en-v1.5 on CPU via FastEmbed, from a
+    # pinned, checksum-verified model cache. "gemini": optional, paid-tier only. "none":
+    # keywords only (versions end partially_processed). Each provider has exactly one
+    # supported model and dimension count (EMBEDDING_SPECS); anything else is refused.
+    embedding_provider: Literal["none", "local", "gemini"] = "local"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_dimensions: int = Field(default=384, ge=8, le=8_192)
+    # ONNX inference batch. 1 measured fastest and smallest on CPU (no padding to the longest
+    # text in a batch): peak RSS 454 MB vs 1,070 MB at 32 (docs/free-tier-constraints.md).
+    embedding_batch_size: int = Field(default=1, ge=1, le=256)
+    embedding_cache_dir: str = "models"
+    embedding_threads: int | None = Field(default=None, ge=1, le=64)
+    # Gemini embeddings: never the unpaid tier for confidential content, so the operator must
+    # state that the key belongs to a paid (billing-enabled) project.
+    gemini_embedding_api_key: SecretStr | None = None
+    gemini_embedding_paid_tier: bool = False
+    gemini_embedding_base_url: AnyHttpUrl | None = None
+    gemini_embedding_timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
+    gemini_embedding_max_retries: int = Field(default=4, ge=0, le=8)
+    gemini_embedding_requests_per_minute: int = Field(default=60, ge=1, le=10_000)
+    # Collection name prefix: the model-specific suffix is appended (nexus_chunks_bge_small_384).
+    qdrant_collection: str = Field(default="nexus_chunks", pattern=r"^[a-z0-9_]{1,40}$")
     # Answer generation (Phase 6). "none" -> evidence-only answers (ADR-009).
     generator_provider: Literal["none", "gemini", "openai_compatible"] = "none"
     generator_model: str | None = None
@@ -183,6 +207,7 @@ class Settings(BaseSettings):
             self.s3_secret_access_key,
             self.drain_token,
             self.generator_api_key,
+            self.gemini_embedding_api_key,
         ):
             if value is not None and value.get_secret_value():
                 secrets.append(value.get_secret_value())
@@ -206,10 +231,21 @@ class Settings(BaseSettings):
             raise ValueError("openai_compatible generator requires generator_base_url")
         if self.generator_provider == "gemini" and self.generator_api_key is None:
             raise ValueError("the gemini generator requires generator_api_key")
-        if self.embedding_provider != "none" and not (
-            self.embedding_model and self.embedding_dimensions
-        ):
-            raise ValueError("an embedding provider requires embedding_model and dimensions")
+        if self.embedding_provider != "none":
+            model, dimensions = EMBEDDING_SPECS[self.embedding_provider]
+            if (self.embedding_model, self.embedding_dimensions) != (model, dimensions):
+                raise ValueError(
+                    f"embedding provider {self.embedding_provider!r} supports only "
+                    f"NEXUS_EMBEDDING_MODEL={model} with NEXUS_EMBEDDING_DIMENSIONS={dimensions}"
+                )
+        if self.embedding_provider == "gemini":
+            if self.gemini_embedding_api_key is None:
+                raise ValueError("the gemini embedding provider requires gemini_embedding_api_key")
+            if not self.gemini_embedding_paid_tier:
+                raise ValueError(
+                    "the gemini embedding provider requires NEXUS_GEMINI_EMBEDDING_PAID_TIER=true: "
+                    "document text must never be sent to Google's unpaid tier"
+                )
         return self
 
     @model_validator(mode="after")

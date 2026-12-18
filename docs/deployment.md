@@ -20,13 +20,13 @@ Target: $0/month. Everything below is written but **has not been executed**: it 
    ```bash
    cd backend && NEXUS_MIGRATION_DATABASE_URL='postgresql+asyncpg://nexus_migrator:<A>@db.<ref>.supabase.co:5432/postgres' uv run alembic upgrade head
    ```
-   Verify: `alembic current` prints `0008 (head)`. If the project is IPv6-only for direct connections, use the session pooler connection string with the user `nexus_migrator.<ref>`.
+   Verify: `alembic current` prints `0009 (head)`. If the project is IPv6-only for direct connections, use the session pooler connection string with the user `nexus_migrator.<ref>`.
 4. Auth: enable email sign-in. For a public demo set up a custom SMTP provider or pre-create demo users (built-in email is heavily rate limited). Note the JWKS URL `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json` and issuer `https://<ref>.supabase.co/auth/v1`.
 5. Storage: create a private bucket (e.g. `nexus-documents`) and create S3 access keys (Storage → S3 Connection). Note the endpoint (`https://<ref>.storage.supabase.co/storage/v1/s3`), region, access key id and secret.
 
 ## 2. Qdrant Cloud
 
-Create the free cluster, copy its HTTPS URL and create an API key. Vectors are only written once an embedding model is approved; until then the cluster is idle and may be suspended after a week (it is rebuilt from Postgres by reindexing; see runbooks).
+Create the free cluster, copy its HTTPS URL and create an API key. The free Render blueprint keeps embeddings off (`NEXUS_EMBEDDING_PROVIDER=none`), so vectors are only written once you enable a provider (step 7); until then the cluster is idle and may be suspended after a week (it is rebuilt from Postgres by reindexing; see runbooks).
 
 ## 3. Render (API)
 
@@ -79,4 +79,7 @@ Walk through `docs/demo-scenarios.md` on the public URL. Scenarios that need a g
 ## 7. Optional: enable models (needs your approval and credentials)
 
 - Generation: set `NEXUS_GENERATOR_PROVIDER=gemini`, `NEXUS_GENERATOR_MODEL=<model id>`, `NEXUS_GENERATOR_API_KEY` in Render. Watch `/dashboard` for tokens and cost.
-- Embeddings: not available until the exact model is approved (see `docs/STATUS.md`, PR #5).
+- Embeddings (ADR-011). The image already contains the pinned, verified BGE Small model (built in the Dockerfile; nothing is downloaded at start).
+  - Set `NEXUS_EMBEDDING_PROVIDER=local` only on an instance measured to have room. On Render Free it is **not** shown to fit: the API with the model measured 371–455 MiB against 512 MB, on a faster CPU (`docs/free-tier-constraints.md`).
+  - Gemini instead: `NEXUS_EMBEDDING_PROVIDER=gemini`, `NEXUS_EMBEDDING_MODEL=gemini-embedding-001`, `NEXUS_EMBEDDING_DIMENSIONS=768`, `NEXUS_GEMINI_EMBEDDING_API_KEY` (secret), and `NEXUS_GEMINI_EMBEDDING_PAID_TIER=true`. Use it only with a paid-tier key: the unpaid tier must never receive real documents.
+  - Then run the re-embed runbook (`docs/runbooks.md`) for each organization.

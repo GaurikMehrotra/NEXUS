@@ -2,7 +2,7 @@
 
 **Enterprise Knowledge Intelligence Platform** — permission-aware search and grounded answers over an organization's documents, with exact citations, abstention when evidence is insufficient, and tenant isolation enforced outside the AI.
 
-> **Status: Phase 3 (documents and access control).** The application runs locally with sign-in, organizations, members, groups, document upload and storage, collections, versioning and a permission-aware access engine. Documents are stored but **not yet processed or searchable**: ingestion (Phase 4), retrieval (Phase 5) and answers (Phase 6) are shown as unavailable in the UI. See [docs/STATUS.md](docs/STATUS.md).
+> **Status: Phases 0–12 merged; not deployed.** The application runs locally with sign-in, organizations, permission-aware documents, ingestion, keyword, dense (local BGE Small) and hybrid retrieval, evidence-only or generated answers with validated citations, administration and evaluation. No reranker is installed. See [docs/STATUS.md](docs/STATUS.md).
 
 ## What NEXUS is designed to do
 
@@ -66,7 +66,21 @@ Uploads are processed by a Postgres-backed job queue ([ADR-005](docs/adr/005-pos
 cd backend && uv run python -m app.jobs
 ```
 
-Without an embedding model (`NEXUS_EMBEDDING_PROVIDER=none`, the default) documents are keyword-indexed and end as `partially_processed`. Measurements: `cd backend && uv run pytest tests/bench -m bench -s -o addopts=""`.
+## Embeddings
+
+The default embedding provider is local `BAAI/bge-small-en-v1.5` (384 dims, MIT; [ADR-011](docs/adr/011-embedding-models-and-index-identity.md)). The model is never downloaded at start. Prepare it once from the pinned revision; each file is SHA-256 checked:
+
+```bash
+cd backend && HF_HUB_DISABLE_XET=1 uv run python -m app.ingestion.model_files prepare --cache-dir models
+```
+
+The Docker image does this at build time. Options:
+- `NEXUS_EMBEDDING_PROVIDER=none`: keyword-only (documents end as `partially_processed`).
+- `gemini`: `gemini-embedding-001` at 768 dims. It requires `NEXUS_GEMINI_EMBEDDING_API_KEY` and `NEXUS_GEMINI_EMBEDDING_PAID_TIER=true`; never use the unpaid tier for real documents.
+
+Each model has its own Qdrant collection. Switching models is a staged re-embed (`docs/runbooks.md`); searches fall back to keyword and say so until it completes. No reranker is installed.
+
+Measurements: `cd backend && uv run pytest tests/bench -m bench -s -o addopts=""` and `uv run python -m tests.bench.measure_bge --cache-dir models`.
 
 ## Checks
 

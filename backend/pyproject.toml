@@ -27,6 +27,8 @@ dependencies = [
     "markdown-it-py>=4.3.0",
     "snowballstemmer>=3.2.1",
     "defusedxml>=0.7.1",
+    "fastembed==0.9.1",
+    "onnxruntime==1.32.0",
 ]
 
 [dependency-groups]
@@ -84,6 +86,7 @@ testpaths = ["tests"]
 markers = [
     "integration: requires the docker compose services (Postgres, Qdrant, S3 storage)",
     "bench: measurements for docs (run explicitly: pytest tests/bench -m bench -s)",
+    "real_model: real BGE Small inference from the pinned model cache (NEXUS_TEST_MODEL_CACHE)",
 ]
 addopts = "-ra --strict-markers --ignore=tests/bench"
 filterwarnings = ["error"]

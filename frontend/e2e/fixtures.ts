@@ -26,6 +26,7 @@ export const meta = {
     authentication: true,
     documents: false,
     retrieval: false,
+    dense_retrieval: false,
     reranking: false,
     generation: false,
   },
