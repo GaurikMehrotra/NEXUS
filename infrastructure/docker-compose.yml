@@ -54,7 +54,7 @@ services:
   # Most development runs the API on the host with `uv run`; see README.
   migrate:
     profiles: ["app"]
-    build: { context: ../backend, additional_contexts: { repo: .. } }
+    build: { context: .., dockerfile: backend/Dockerfile }
     command: ["alembic", "upgrade", "head"]
     environment:
       NEXUS_MIGRATION_DATABASE_URL: postgresql+asyncpg://nexus_migrator:${NEXUS_MIGRATOR_PASSWORD:-migrator-dev-only}@postgres:5432/nexus
@@ -63,7 +63,7 @@ services:
 
   api:
     profiles: ["app"]
-    build: { context: ../backend, additional_contexts: { repo: .. } }
+    build: { context: .., dockerfile: backend/Dockerfile }
     environment:
       NEXUS_ENV: development
       NEXUS_DATABASE_URL: postgresql+asyncpg://nexus_api:${NEXUS_API_PASSWORD:-api-dev-only}@postgres:5432/nexus

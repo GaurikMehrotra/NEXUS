@@ -1,0 +1,15 @@
+# Build context of the API image (backend/Dockerfile, built from the repository
+# root). Allow-list: only these paths are sent to the builder, so secrets (.env),
+# the local model cache, node_modules and .git never are.
+*
+!LICENSE
+!NOTICE
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/README.md
+!backend/alembic.ini
+!backend/alembic/
+!backend/app/
+!backend/docker/
+**/__pycache__
+**/*.pyc
